@@ -1,0 +1,78 @@
+---
+title: "Garbage Collection"
+description: "V8 использует generational GC: быстрый Scavenge для young generation и полный tri-color Mark-Sweep-Compact для old generation; incremental и"
+---
+
+<p>V8 использует generational GC: быстрый Scavenge для young generation и полный tri-color Mark-Sweep-Compact для old generation; incremental и concurrent marking минимизируют паузы — знание этого критично для GC-friendly кода.</p>
+
+<pre class="ascii">&#10;V8 Generational GC&#10;&#10;  Young Generation (New Space, ~1–8 MB)&#10;  ┌────────────────────────────────────────┐&#10;  │  Semi-space "From"  │ Semi-space "To"  │&#10;  │  [obj1][obj2][obj3] │    (пусто)       │&#10;  └────────────────────────────────────────┘&#10;         │ Minor GC (Scavenge) ~0.5–2ms&#10;         │ Живые объекты копируются в "To"&#10;         │ "From" ↔ "To" меняются местами&#10;         │ Дважды выжившие → promoted → Old Space&#10;         ▼&#10;  Old Generation (Old Space, ~256 MB+)&#10;  ┌────────────────────────────────────────┐&#10;  │  [long-lived objects…]                 │&#10;  └────────────────────────────────────────┘&#10;         │ Major GC (Mark-Sweep-Compact)&#10;         │&#10;         │  Mark phase — tri-color marking:&#10;         │  ┌────────────────────────────┐&#10;         │  │ white = не посещён         │&#10;         │  │ grey  = посещён, дети нет  │&#10;         │  │ black = посещён + дети     │&#10;         │  │ Roots → grey → black       │&#10;         │  │ Все white после → мусор    │&#10;         │  └────────────────────────────┘&#10;         │  Sweep: освободить white объекты&#10;         │  Compact: дефрагментация (опционально)&#10;         │&#10;         │  Incremental marking: шаги 1–5ms между tasks&#10;         │  Concurrent marking:  параллельные потоки (V8 7.0+)&#10;         │  Concurrent sweeping: фоновая очистка&#10;         ▼&#10;  Pause time: Minor ~1ms, Major ~5–50ms (incremental)&#10;</pre>
+
+```javascript
+// GC-friendly: object pooling — переиспользование вместо allocation
+class ObjectPool {
+  #free = [];
+  #create;
+  #reset;
+  constructor(create, reset) { this.#create = create; this.#reset = reset; }
+
+  acquire() { return this.#free.pop() ?? this.#create(); }
+  release(obj) { this.#reset(obj); this.#free.push(obj); }
+}
+
+const pool = new ObjectPool(
+  () =&gt; ({ x: 0, y: 0, data: null }),
+  o  =&gt; { o.x = 0; o.y = 0; o.data = null; }
+);
+
+// В hot loop: acquire → use → release
+function processFrame(entities) {
+  for (const e of entities) {
+    const vec = pool.acquire();
+    computeVelocity(e, vec);
+    pool.release(vec); // 0 GC pressure
+  }
+}
+```
+
+```javascript
+// Избегать allocation в hot loops
+// BAD: создаёт N новых объектов каждый кадр
+function updateBad(entities) {
+  return entities.map(e =&gt; ({ x: e.x + e.vx, y: e.y + e.vy })); // N allocs
+}
+
+// GOOD: mutate in-place
+function updateGood(entities) {
+  for (const e of entities) { e.x += e.vx; e.y += e.vy; } // 0 allocs
+}
+
+// Closure и memory leak: захват больших объектов
+let largeBuffer = new ArrayBuffer(10 * 1024 * 1024);
+function createHandler() {
+  // handler захватывает largeBuffer через замыкание!
+  return () =&gt; process(largeBuffer);
+}
+// Решение: явная передача, или largeBuffer = null после использования
+```
+
+```javascript
+// Мониторинг GC в Node.js
+const { PerformanceObserver, performance } = require('perf_hooks');
+
+const obs = new PerformanceObserver(list =&gt; {
+  for (const entry of list.getEntries()) {
+    const { kind, flags } = entry.detail; // gcType, gcFlags
+    console.log(`GC: ${entry.entryType} kind=${kind} flags=${flags} ${entry.duration.toFixed(1)}ms`);
+  }
+});
+obs.observe({ entryTypes: ['gc'] });
+
+// node --expose-gc → global.gc() для явного вызова в тестах
+if (global.gc) global.gc();
+const { heapUsed } = process.memoryUsage();
+console.log('heap after GC:', (heapUsed / 1024 / 1024).toFixed(1), 'MB');
+```
+
+<p class="summary"><strong>Итог:</strong> V8 GC разделён на быстрый Minor (Scavenge, young gen) и полный Major (tri-color mark-and-sweep, old gen); incremental/concurrent marking минимизирует паузы; GC pressure зависит от allocation rate в hot paths.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: объекты, выжившие два Scavenge, тенюрируются в old space — каждый такой объект повышает стоимость следующего Major GC. Снижение allocation rate в hot loops важнее скорости самого кода.</aside>

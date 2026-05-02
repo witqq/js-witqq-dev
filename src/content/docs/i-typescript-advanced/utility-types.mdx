@@ -1,0 +1,57 @@
+---
+title: "Built-in Utility Types"
+description: "Часто проверяют, знаешь ли стандартные хелперы lib.es5.d.ts и понимаешь ли их реализацию. Красный флаг — путать Pick / Omit по аргументам, н"
+---
+
+<p>Часто проверяют, знаешь ли стандартные хелперы <code>lib.es5.d.ts</code> и понимаешь ли их реализацию. Красный флаг — путать <code>Pick</code>/<code>Omit</code> по аргументам, не знать <code>Awaited</code>/<code>Parameters</code>/<code>NonNullable</code>, или <code>ConstructorParameters</code>.</p>
+
+<p>Объектные хелперы:</p>
+
+```typescript
+interface User {
+  id: string;
+  name: string;
+  email?: string;
+  password: string;
+}
+
+type UPatch  = Partial&lt;User&gt;;                   // все поля optional
+type UReq    = Required&lt;User&gt;;                  // все поля обязательны
+type URO     = Readonly&lt;User&gt;;                  // readonly
+type Public  = Omit&lt;User, 'password'&gt;;          // без password
+type Card    = Pick&lt;User, 'id' | 'name'&gt;;       // только id+name
+type ById    = Record&lt;string, User&gt;;            // словарь
+
+```
+
+<p>Манипуляции union'ами и nullability:</p>
+
+```typescript
+type Roles = 'admin' | 'editor' | 'viewer' | null;
+
+type R1 = Exclude&lt;Roles, 'admin' | null&gt;;  // 'editor' | 'viewer'
+type R2 = Extract&lt;Roles, 'admin' | 'guest'&gt;; // 'admin'
+type R3 = NonNullable&lt;Roles&gt;;              // 'admin' | 'editor' | 'viewer'
+
+```
+
+<p>Функции, конструкторы, промисы:</p>
+
+```typescript
+function login(user: string, pass: string): Promise&lt;{ token: string }&gt; {
+  return Promise.resolve({ token: 't' });
+}
+
+type LoginRet  = ReturnType&lt;typeof login&gt;;        // Promise&lt;{ token: string }&gt;
+type LoginArgs = Parameters&lt;typeof login&gt;;        // [string, string]
+type LoginRes  = Awaited&lt;ReturnType&lt;typeof login&gt;&gt;; // { token: string }
+
+class Service { constructor(public name: string, public port: number) {} }
+type SArgs = ConstructorParameters&lt;typeof Service&gt;; // [string, number]
+type SInst = InstanceType&lt;typeof Service&gt;;          // Service
+
+```
+
+<p class="summary"><strong>Итог:</strong> Знай объектные (Partial/Required/Readonly/Pick/Omit/Record), union (Exclude/Extract/NonNullable) и функциональные (ReturnType/Parameters/Awaited/ConstructorParameters/InstanceType) хелперы.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>Omit&lt;T, K&gt;</code> не валидирует, что <code>K</code> реально есть в <code>T</code>: <code>Omit&lt;User, 'unknown'&gt;</code> = весь <code>User</code>. Безопаснее: <code>Omit&lt;T, K extends keyof T&gt;</code>.</aside>

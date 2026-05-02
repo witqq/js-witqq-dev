@@ -1,0 +1,62 @@
+---
+title: "Arrow Functions"
+description: "В одной фразе: стрелочные функции — не просто краткий синтаксис, они принципиально отличаются от обычных: нет своего this , нет arguments ,"
+---
+
+<p>В одной фразе: стрелочные функции — не просто краткий синтаксис, они принципиально отличаются от обычных: нет своего <code>this</code>, нет <code>arguments</code>, нет <code>prototype</code>, нельзя вызывать через <code>new</code>. На собесе ждут перечисление всех 4 отличий и объяснение лексического this.</p>
+
+```javascript
+// 1. Лексический this: захватывается из места определения, не вызова
+class Timer {
+    ticks = 0;
+    start() {
+        // Arrow: this = экземпляр Timer (из start()), не изменится
+        setInterval(() =&gt; this.ticks++, 1000);
+
+        // Regular function: this зависит от вызывателя
+        // setInterval(function() { this.ticks++; }, 1000);
+        // → this = undefined (strict) / window (sloppy) — баг!
+    }
+}
+```
+
+```javascript
+// 2. Нет arguments — используй rest
+const sum = (...nums) =&gt; nums.reduce((a, b) =&gt; a + b, 0);
+
+// arguments в стрелке ссылается на arguments внешней обычной функции!
+function outer() {
+    const inner = () =&gt; arguments[0]; // outer's arguments, не inner's
+    return inner();
+}
+outer(42); // 42
+
+// 3. Нет prototype
+const Foo = () =&gt; {};
+Foo.prototype; // undefined
+// new Foo();  // TypeError: Foo is not a constructor
+```
+
+```javascript
+// 4. Где стрелки НЕЛЬЗЯ использовать:
+const obj = {
+    name: 'obj',
+
+    // ❌ метод объекта: this = внешний контекст (window / undefined)
+    getName: () =&gt; this?.name, // undefined — this не obj!
+
+    // ✅ обычный метод
+    getNameOk() { return this.name; }, // 'obj'
+};
+
+// Arrow class field vs prototype method:
+class Foo {
+    method() {}          // на Foo.prototype — ОДНА функция на все экземпляры
+    arrow = () =&gt; {};    // class field — СВОЯ копия на каждом экземпляре!
+}
+// Arrow field: удобно для bind, но дорого по памяти
+```
+
+<p class="summary"><strong>Итог:</strong> Arrow function наследует this из места определения (лексический scope). Идеальны для callbacks, но непригодны для методов объектов и конструкторов.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Arrow method как class field (<code>fn = () =&gt; &#123;&#125;</code>) — instance property, не prototype method. Каждый экземпляр получает отдельную копию функции. Для большого количества экземпляров это значимая утечка памяти.</aside>

@@ -1,0 +1,58 @@
+---
+title: "var vs let vs const"
+description: "В одной фразе: var — function-scoped, hoisted (undefined), re-declarable; let — block-scoped, TDZ, не re-declarable; const — block-scoped, T"
+---
+
+<p>В одной фразе: <code>var</code> — function-scoped, hoisted (undefined), re-declarable; <code>let</code> — block-scoped, TDZ, не re-declarable; <code>const</code> — block-scoped, TDZ, immutable binding (но не значение). Классический вопрос на собесе — объяснить замыкание в цикле с var и setTimeout.</p>
+
+```javascript
+// Классическая ловушка: var в цикле + setTimeout
+for (var i = 0; i &lt; 3; i++) {
+    setTimeout(() =&gt; console.log(i), 0); // 3, 3, 3 — одна переменная i!
+}
+
+// let создаёт новый binding на каждой итерации
+for (let j = 0; j &lt; 3; j++) {
+    setTimeout(() =&gt; console.log(j), 0); // 0, 1, 2 — три разных j
+}
+```
+
+```javascript
+// var: function-scoped, игнорирует блочные скобки
+function demo() {
+    if (true) {
+        var x = 'leak';  // x видна во всей функции
+        let y = 'block'; // y видна только в этом if-блоке
+    }
+    console.log(x); // 'leak' — var проигнорировала if-блок
+    // console.log(y); // ReferenceError
+}
+
+// var допускает повторное объявление без ошибки:
+var a = 1;
+var a = 2; // OK — молча переопределяет
+let b = 1;
+// let b = 2; // SyntaxError
+```
+
+```javascript
+// const: immutable binding, но не immutable значение
+const obj = { count: 0 };
+obj.count++;         // OK — мутируем содержимое
+// obj = {};         // TypeError: Assignment to constant variable
+
+const arr = [1, 2, 3];
+arr.push(4);         // OK
+// arr = [];         // TypeError
+
+// Для настоящей immutability:
+const frozen = Object.freeze({ x: 1, nested: { y: 2 } });
+frozen.x = 99;           // silently fails (strict: TypeError)
+frozen.nested.y = 99;    // РАБОТАЕТ — freeze поверхностный!
+console.log(frozen.x);        // 1
+console.log(frozen.nested.y); // 99
+```
+
+<p class="summary"><strong>Итог:</strong> Правило: <code>const</code> по умолчанию, <code>let</code> если нужно переприсваивание, <code>var</code> — никогда в новом коде. <code>const</code> не означает immutable, только non-reassignable.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>var</code> в блоке (if, for, while) доступен снаружи блока в той же функции. Повторное <code>var x</code> в одной функции — не ошибка, молча игнорируется. Это главные источники трудноуловимых багов в legacy-коде.</aside>

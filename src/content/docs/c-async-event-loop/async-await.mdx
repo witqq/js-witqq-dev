@@ -1,0 +1,81 @@
+---
+title: "async / await"
+description: "async/await — синтаксический сахар над промисами: компилятор разбивает функцию на microtask-шаги по каждому await , формируя конечный автома"
+---
+
+<p><code>async/await</code> — синтаксический сахар над промисами: компилятор разбивает функцию на microtask-шаги по каждому <code>await</code>, формируя конечный автомат; весь код до первого <code>await</code> выполняется синхронно — это меняет стек и порядок событий.</p>
+
+<pre class="ascii">&#10;async function fetchData() &#123;           Трансформация в .then-цепочку:&#10;  const a = await step1();    ──→      step1()&#10;  const b = await step2(a);   ──→        .then(a =&gt; step2(a))&#10;  return b + 1;               ──→        .then(b =&gt; b + 1)&#10;&#125;                                         .catch(propagate)&#10;&#10;Точки разрыва выполнения (microtask границы):&#10;&#10;  sync         await step1()    await step2(a)    return&#10;  │                 │                 │              │&#10;──┼─────────────────┼─────────────────┼──────────────┼──→ время&#10;  │            microtask          microtask       microtask&#10;  │             (resume)           (resume)       (resolve)&#10;  │&#10;  └── весь код до первого await выполняется СИНХРОННО&#10;      (вызывающий код продолжается после этого)&#10;</pre>
+
+```javascript
+// async функция ВСЕГДА возвращает Promise
+async function getValue() { return 42; }
+const p = getValue();
+console.log(p instanceof Promise); // true
+p.then(v =&gt; console.log(v));       // 42
+
+// await работает на любом thenable (duck typing)
+const thenable = { then: (resolve) =&gt; resolve(99) };
+async function test() {
+  const v = await thenable;
+  console.log(v); // 99
+}
+
+// Синхронная часть до первого await — обычный код
+async function sideEffect() {
+  console.log('sync!'); // выполнится немедленно
+  await delay(100);
+  console.log('after delay');
+}
+sideEffect();
+console.log('after sideEffect call'); // sync! → after sideEffect call → after delay
+```
+
+```javascript
+// Параллельный vs последовательный запуск — типичная ошибка
+
+// BAD: последовательно (200ms + 100ms = 300ms)
+async function slow() {
+  const user  = await fetchUser();   // 200ms
+  const posts = await fetchPosts();  // 100ms (ждёт user)
+  return { user, posts };
+}
+
+// GOOD: параллельно (~200ms)
+async function fast() {
+  const [user, posts] = await Promise.all([fetchUser(), fetchPosts()]);
+  return { user, posts };
+}
+
+// Или: запустить промисы заранее, потом await
+async function alsoFast() {
+  const userP  = fetchUser();    // стартует немедленно
+  const postsP = fetchPosts();   // стартует немедленно
+  return { user: await userP, posts: await postsP };
+}
+```
+
+```javascript
+// await в цикле: sequential vs parallel vs batched
+
+// Sequential (порядок важен / rate-limit):
+for (const id of ids) {
+  await processItem(id); // каждый ждёт предыдущего
+}
+
+// Parallel (все сразу):
+await Promise.all(ids.map(id =&gt; processItem(id)));
+
+// Batched parallel (по N штук):
+async function batchProcess(items, batchSize = 5) {
+  for (let i = 0; i &lt; items.length; i += batchSize) {
+    await Promise.all(
+      items.slice(i, i + batchSize).map(processItem)
+    );
+  }
+}
+```
+
+<p class="summary"><strong>Итог:</strong> <code>async/await</code> — синтаксический сахар над <code>.then()</code>-цепочкой; компилятор создаёт конечный автомат, каждый <code>await</code> — точка разрыва с возобновлением через microtask queue.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>await</code> внутри <code>forEach</code> не работает — <code>forEach</code> не ожидает промисы. Также: <code>try &#123; return doSomething() &#125;</code> без <code>await</code> — <code>finally</code> выполнится до resolve промиса, а <code>return</code> внутри <code>finally</code> молча поглотит исходную ошибку.</aside>

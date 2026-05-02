@@ -1,0 +1,59 @@
+---
+title: "Promise Anatomy"
+description: "Promise — конечный автомат с тремя состояниями: pending → fulfilled | rejected ; переход необратим, а все .then() -колбэки всегда асинхронны"
+---
+
+<p>Promise — конечный автомат с тремя состояниями: <code>pending → fulfilled | rejected</code>; переход необратим, а все <code>.then()</code>-колбэки всегда асинхронны (ставятся в microtask queue), даже если промис уже resolved — знание этих инвариантов обязательно на senior-собесе.</p>
+
+```javascript
+// Состояния и необратимость перехода
+const p = new Promise((resolve, reject) =&gt; {
+  console.log('executor: sync');  // выполняется синхронно
+  resolve(42);
+  resolve(99);   // игнорируется — уже fulfilled
+  reject('err'); // тоже игнорируется
+});
+
+p.then(v =&gt; console.log('value:', v));
+console.log('after .then()');
+
+// Порядок вывода:
+// executor: sync
+// after .then()
+// value: 42    ← microtask, выполняется после sync-кода
+```
+
+```javascript
+// .then() возвращает НОВЫЙ промис — цепочка это монада
+Promise.resolve(1)
+  .then(v =&gt; v + 1)         // fulfilled(2)
+  .then(v =&gt; { throw new Error('!'); })  // → rejected
+  .then(v =&gt; console.log('skip'))        // пропускается
+  .catch(e =&gt; {
+    console.log('caught:', e.message);   // caught: !
+    return 'recovered';
+  })
+  .then(v =&gt; console.log(v));            // recovered
+```
+
+```javascript
+// Promise-инспекция: нет нативного метода — используйте race
+function getState(p) {
+  const sentinel = {};
+  return Promise.race([p, Promise.resolve(sentinel)]).then(
+    v  =&gt; (v === sentinel ? 'pending' : 'fulfilled'),
+    () =&gt; 'rejected'
+  );
+}
+
+const pending  = new Promise(() =&gt; {});
+const resolved = Promise.resolve(1);
+getState(pending).then(console.log);  // 'pending'
+getState(resolved).then(console.log); // 'fulfilled'
+
+// Нет .isPending() / .isFulfilled() — только через side-channel
+```
+
+<p class="summary"><strong>Итог:</strong> Promise — иммутабельный контейнер результата с async-доставкой через microtask queue; цепочка <code>.then()</code> формирует монадический pipe, каждый шаг которого возвращает новый промис.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>new Promise(r =&gt; r(Promise.resolve(42)))</code> — resolve с промисом добавляет лишний microtask-тик (внутри вызывается <code>.then()</code> на аргументе), поэтому порядок логов сдвигается относительно <code>Promise.resolve(42)</code>.</aside>

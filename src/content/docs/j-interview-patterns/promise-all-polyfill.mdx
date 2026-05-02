@@ -1,0 +1,115 @@
+---
+title: "Promise.all / allSettled polyfill"
+description: "Полифиллы Promise-комбинаторов проверяют знание промис-контракта: reject первым же отказом (для .all), обработку пустого массива, порядок ре"
+---
+
+<p>Полифиллы Promise-комбинаторов проверяют знание промис-контракта: reject первым же отказом (для .all), обработку пустого массива, порядок результатов независимо от порядка выполнения и разницу семантики .all vs .allSettled. Интервьюер ждёт корректный счётчик и обработку не-промисных значений через Promise.resolve.</p>
+
+<p><code>Promise.all</code> — reject при первой ошибке, иначе массив результатов в том же порядке:</p>
+
+```javascript
+/**
+ * Полифилл Promise.all.
+ * Разрешается массивом значений в порядке входного массива.
+ * Отклоняется при первом rejected promise (fail-fast).
+ * @param {Iterable&lt;any&gt;} promises
+ * @returns {Promise&lt;any[]&gt;}
+ */
+function promiseAll(promises) {
+  return new Promise((resolve, reject) =&gt; {
+    const items = [...promises]; // Iterable → Array (поддержка Set, Generator и т.д.)
+    if (items.length === 0) return resolve([]); // пустой → немедленно []
+
+    const results  = new Array(items.length);
+    let remaining  = items.length;
+
+    items.forEach((item, i) =&gt; {
+      // Promise.resolve оборачивает не-промисы (числа, строки, undefined)
+      Promise.resolve(item).then(
+        value =&gt; {
+          results[i] = value;           // сохраняем по индексу — порядок гарантирован
+          if (--remaining === 0) resolve(results);
+        },
+        reject, // первый rejected пробрасывается наружу
+      );
+    });
+  });
+}
+
+// usage
+promiseAll([
+  Promise.resolve(1),
+  Promise.resolve(2),
+  42,              // не-промис — обернётся в Promise.resolve(42)
+]).then(console.log); // [1, 2, 42]
+
+promiseAll([
+  Promise.resolve('ok'),
+  Promise.reject(new Error('fail')),
+]).catch(err =&gt; console.error(err.message)); // 'fail'
+
+// Пустой массив разрешается мгновенно
+promiseAll([]).then(r =&gt; console.assert(r.length === 0));
+```
+
+<p><code>Promise.allSettled</code> — всегда разрешается массивом статусов:</p>
+
+```javascript
+/**
+ * Полифилл Promise.allSettled.
+ * Всегда resolves с массивом { status: 'fulfilled'|'rejected', value|reason }.
+ * Никогда не rejects.
+ * @param {Iterable&lt;any&gt;} promises
+ * @returns {Promise&lt;Array&lt;{status: string, value?: any, reason?: any}&gt;&gt;}
+ */
+function promiseAllSettled(promises) {
+  return new Promise(resolve =&gt; {
+    const items    = [...promises];
+    if (items.length === 0) return resolve([]);
+
+    const results  = new Array(items.length);
+    let remaining  = items.length;
+
+    const settle = (i, outcome) =&gt; {
+      results[i] = outcome;
+      if (--remaining === 0) resolve(results);
+    };
+
+    items.forEach((item, i) =&gt; {
+      Promise.resolve(item).then(
+        value  =&gt; settle(i, { status: 'fulfilled', value }),
+        reason =&gt; settle(i, { status: 'rejected',  reason }),
+      );
+    });
+  });
+}
+
+// usage
+promiseAllSettled([
+  Promise.resolve(1),
+  Promise.reject(new Error('oops')),
+  Promise.resolve(3),
+]).then(results =&gt; {
+  // [
+  //   { status: 'fulfilled', value: 1 },
+  //   { status: 'rejected',  reason: Error: oops },
+  //   { status: 'fulfilled', value: 3 },
+  // ]
+  results.forEach(r =&gt; {
+    if (r.status === 'fulfilled') console.log('✓', r.value);
+    else console.error('✗', r.reason.message);
+  });
+});
+
+// Отличие от Promise.all:
+// .all        → rejects при первой ошибке → fail-fast, нужен все-или-ничего
+// .allSettled → всегда resolves → нужно знать результат каждой операции
+```
+
+<h4>Сложность</h4>
+
+<ul><li><b>Время:</b> O(n) инициализация; итоговое время = max(время всех промисов)</li><li><b>Память:</b> O(n) для хранения промежуточных результатов</li></ul>
+
+<p class="summary"><strong>Итог:</strong> Promise.all: счётчик remaining, results[i] по индексу (не push!), первый reject пробрасывается. Promise.allSettled: никогда не rejects, каждый результат в &#123;status, value/reason&#125;.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Ловушка: <code>results.push(value)</code> вместо <code>results[i] = value</code> — промисы могут resolve в любом порядке, но результаты должны соответствовать порядку входного массива. Быстрый промис запишет своё значение в неправильную позицию.</aside>

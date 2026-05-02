@@ -1,0 +1,46 @@
+---
+title: "System Design: frontend-вопросы"
+description: "Frontend system design — жанр собеседований уровня senior/staff. Интервьюер хочет видеть системное мышление: компромиссы, масштабируемость,"
+---
+
+<p>Frontend system design — жанр собеседований уровня senior/staff. Интервьюер хочет видеть системное мышление: компромиссы, масштабируемость, доступность, производительность. Типичные вопросы: image gallery, autocomplete, news feed, collaborative editor, design system.</p>
+
+<h4>Общий framework ответа</h4>
+
+<p>Независимо от задачи начинай с одного шаблона: уточни функциональные и нефункциональные требования (DAU, latency SLA, offline support, a11y), нарисуй компонентную схему (UI → State → API layer → cache), обсуди трейдоффы каждого решения. Интервьюер оценивает процесс мышления, а не схему.</p>
+
+<ul><li><b>Functional requirements:</b> что система делает</li><li><b>Non-functional:</b> latency, bandwidth, offline, accessibility</li><li><b>Out of scope:</b> что намеренно исключаем и почему</li></ul>
+
+<h4>Image Gallery (Pinterest / Instagram)</h4>
+
+<p>Виртуализированная сетка через IntersectionObserver с динамическими высотами строк. Прогрессивная загрузка: blurhash placeholder → WebP → fullres. Prefetch следующей страницы при достижении 80% скролла. Состояние: нормализованный <code>Map&lt;id, image&gt;</code> + <code>pages: id[][]</code>. Кэш: service worker caches API-ответы + изображения; stale-while-revalidate для свежести.</p>
+
+<ul><li><b>Virtualization:</b> только видимые + overscan ±2 строки в DOM</li><li><b>Images:</b> srcset + sizes, lazy loading, LQIP/blurhash-placeholder</li><li><b>Pagination:</b> cursor-based (бесконечный скролл) vs offset (по номеру страницы)</li><li><b>A11y:</b> role="list/listitem", alt-тексты, focus management при роутинге</li></ul>
+
+<h4>Autocomplete / Search-as-you-type</h4>
+
+<p>Три критичных вещи: дебаунс запросов (150–300 мс, trailing edge), отмена устаревших запросов через AbortController, кэш результатов (LRU Map&lt;query, &#123;results, ts&#125;&gt; с TTL). UI-паттерн: ARIA combobox (role="combobox", aria-expanded, aria-activedescendant). Оффлайн: кэшировать топ-1000 запросов в IndexedDB.</p>
+
+<ul><li><b>Debounce:</b> 150–300 мс, только после паузы в наборе</li><li><b>Race conditions:</b> AbortController или sequence counter — игнорировать устаревшие ответы</li><li><b>Cache:</b> LRU с TTL ~30 с; нормализация регистра запроса как ключ</li><li><b>Keyboard:</b> стрелки вверх/вниз, Enter — выбор, Escape — закрыть</li></ul>
+
+<h4>News Feed (Twitter / Facebook)</h4>
+
+<p>Основные вызовы: infinite scroll с виртуализацией, real-time updates, optimistic UI для лайков/репостов, нормализованный стор. Структура данных: <code>entities: Map&lt;id, post&gt;</code>, <code>feed: id[]</code> (ordered by time). Новые посты — только при явном действии ("10 new posts") — не прерывать чтение.</p>
+
+<ul><li><b>Real-time:</b> WebSocket (двусторонний) vs SSE (однонаправленный push) vs long polling</li><li><b>Optimistic UI:</b> временный id, rollback при ошибке API</li><li><b>Virtualization:</b> dynamic row heights (ResizeObserver), сохранять scroll при prepend</li><li><b>Media:</b> lazy video (IntersectionObserver), autoplay только в viewport</li></ul>
+
+<h4>Real-time Collaborative Editor (Google Docs)</h4>
+
+<p>Самый сложный frontend system design. Алгоритмы: OT (Operational Transformation) или CRDT (Conflict-free Replicated Data Type — Yjs, Automerge). На собеседовании достаточно объяснить проблему конфликтов (два пользователя вставляют символ в одну позицию) и как OT трансформирует операции относительно друг друга. WebSocket для передачи операций, локальный cursor для немедленного отклика, сервер как арбитр порядка.</p>
+
+<ul><li><b>Transport:</b> WebSocket + reconnect с exponential backoff + queue pending ops</li><li><b>Conflict resolution:</b> OT (transform позицию) или CRDT (merge без конфликтов)</li><li><b>Presence:</b> курсоры других пользователей, throttle 50 мс на mousemove</li><li><b>Offline:</b> очередь pending ops в IndexedDB, sync при reconnect</li></ul>
+
+<h4>Design System / Component Library</h4>
+
+<p>Вопрос про дизайн-систему проверяет понимание API design, versioning и доступности. Компонент должен иметь: Props API (минимальный, расширяемый через slots/children), Design Tokens (CSS custom properties), a11y (ARIA roles, keyboard nav, focus ring), theming (CSS variables предпочтительнее JS-in-CSS). Versioning: semantic versioning, breaking changes только в major, deprecation warnings за 2 минора до удаления.</p>
+
+<ul><li><b>Tokens:</b> color/spacing/typography в CSS custom properties — меняются без перекомпиляции</li><li><b>Compound components:</b> Context API для связи родитель↔дочерний (Select/Option)</li><li><b>Bundle size:</b> tree-shakeable named exports; CSS modules vs CSS-in-JS трейдоффы</li><li><b>Testing:</b> unit (logic), visual regression (Storybook/Chromatic), a11y (axe-core)</li></ul>
+
+<p class="summary"><strong>Итог:</strong> Framework: уточнить требования → компонентная схема → трейдоффы. Ключевые темы: виртуализация, real-time (WS/SSE), кэширование, доступность (ARIA).</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Не начинай рисовать схему без уточнения требований — главный красный флаг. Интервьюер ждёт вопросов: сколько DAU? Нужен ли offline? Какой бюджет на latency? Начни с "Let me clarify requirements first".</aside>

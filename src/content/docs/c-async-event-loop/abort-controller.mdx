@@ -1,0 +1,71 @@
+---
+title: "AbortController / AbortSignal"
+description: "AbortController — стандартный механизм отмены async-операций в браузере и Node.js 15+; правильное использование с fetch , таймаутами и clean"
+---
+
+<p><code>AbortController</code> — стандартный механизм отмены async-операций в браузере и Node.js 15+; правильное использование с <code>fetch</code>, таймаутами и cleanup предотвращает memory leaks, zombie-запросы и race conditions.</p>
+
+```javascript
+// Базовое использование с fetch
+const controller = new AbortController();
+const { signal } = controller;
+
+setTimeout(() =&gt; controller.abort('timeout reason'), 5000);
+
+try {
+  const res  = await fetch('/api/data', { signal });
+  const data = await res.json();
+  return data;
+} catch (e) {
+  if (e.name === 'AbortError') {
+    console.log('Aborted, reason:', signal.reason); // 'timeout reason'
+  } else {
+    throw e; // пробрасываем сетевые и другие ошибки
+  }
+}
+```
+
+```javascript
+// AbortSignal.timeout() — статический helper (Node 17.3+, все браузеры)
+const res = await fetch('/api/data', {
+  signal: AbortSignal.timeout(5000), // бросит TimeoutError при превышении
+});
+
+// AbortSignal.any() — объединить несколько сигналов (Node 20+)
+const manualAbort = new AbortController();
+const combined = AbortSignal.any([
+  manualAbort.signal,
+  AbortSignal.timeout(10_000),
+]);
+fetch('/api', { signal: combined });
+// Завершится при первом: manualAbort.abort() ИЛИ таймаут 10s
+```
+
+```javascript
+// Правильный cleanup в React (без race condition)
+function useData(url) {
+  const [data, setData] = useState(null);
+  useEffect(() =&gt; {
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal })
+      .then(r =&gt; r.json())
+      .then(d =&gt; setData(d))
+      .catch(e =&gt; { if (e.name !== 'AbortError') throw e; });
+    return () =&gt; controller.abort(); // отмена при unmount или смене url
+  }, [url]);
+  return data;
+}
+
+// Поддержка AbortSignal в собственном async API
+async function* streamData(signal) {
+  signal.throwIfAborted(); // проверка в начале
+  for await (const chunk of source) {
+    signal.throwIfAborted(); // проверка на каждой итерации
+    yield processChunk(chunk);
+  }
+}
+```
+
+<p class="summary"><strong>Итог:</strong> <code>AbortController</code> — стандартный способ отменить <code>fetch</code> и другие async операции; <code>signal.aborted</code> + событие <code>abort</code> позволяют строить цепочки отмены с корректным cleanup.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: при отмене бросается <code>AbortError</code> — нужно проверять <code>e.name === 'AbortError'</code>, а не <code>e instanceof Error</code> (все ошибки instanceof Error). После <code>controller.abort()</code> повторный вызов <code>abort()</code> идемпотентен и безопасен.</aside>

@@ -1,0 +1,73 @@
+---
+title: "Discriminated Unions (tagged union)"
+description: "Идиома №1 для моделирования состояний (loading/success/error, события, ADT). На интервью обязательно спросят про exhaustiveness check через"
+---
+
+<p>Идиома №1 для моделирования состояний (loading/success/error, события, ADT). На интервью обязательно спросят про exhaustiveness check через <code>never</code>. Красный флаг — забывать дефолт-ветку, делать не-литеральный дискриминатор, использовать <code>boolean</code> там, где нужен <code>'success' | 'error'</code>.</p>
+
+<p>Состояние UI как DU:</p>
+
+```typescript
+type State&lt;T&gt; =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'success'; data: T }
+  | { status: 'error';   error: Error };
+
+function render&lt;T&gt;(s: State&lt;T&gt;): string {
+  switch (s.status) {
+    case 'idle':    return '—';
+    case 'loading': return '...';
+    case 'success': return JSON.stringify(s.data);
+    case 'error':   return s.error.message;
+    default: {
+      // exhaustiveness check
+      const _never: never = s;
+      return _never;
+    }
+  }
+}
+
+```
+
+<p>Без exhaustiveness check добавление нового варианта молча сломает логику:</p>
+
+```typescript
+type Event =
+  | { type: 'click'; x: number; y: number }
+  | { type: 'key';   key: string };
+
+function handle(e: Event) {
+  switch (e.type) {
+    case 'click': return `${e.x},${e.y}`;
+    case 'key':   return e.key;
+    // Добавим новый вариант 'wheel' — компилятор подсветит default ниже
+  }
+}
+
+```
+
+<p>Хелпер <code>assertNever</code> и pattern matching через <code>satisfies</code>:</p>
+
+```typescript
+function assertNever(x: never): never {
+  throw new Error('unhandled: ' + JSON.stringify(x));
+}
+
+type Shape =
+  | { kind: 'circle'; r: number }
+  | { kind: 'square'; size: number };
+
+const area = (s: Shape) =&gt; {
+  switch (s.kind) {
+    case 'circle': return Math.PI * s.r ** 2;
+    case 'square': return s.size ** 2;
+    default: return assertNever(s);
+  }
+};
+
+```
+
+<p class="summary"><strong>Итог:</strong> DU + literal discriminator + <code>assertNever</code> = безопасные конечные автоматы и события без забытых веток.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Дискриминатор должен быть literal, общим во всех вариантах и в одном месте структуры. Не клади его в nested поле — narrowing не пройдёт сквозь объект, если ключ необязательный.</aside>

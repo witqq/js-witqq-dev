@@ -1,0 +1,44 @@
+---
+title: "Primitives vs Objects"
+description: "В одной фразе: примитивы хранятся by value , объекты — by reference . На собесе проверяют понимание, почему a = b; b.x = 1 меняет и a , а ещ"
+---
+
+<p>В одной фразе: примитивы хранятся <code>by value</code>, объекты — <code>by reference</code>. На собесе проверяют понимание, почему <code>a = b; b.x = 1</code> меняет и <code>a</code>, а ещё почему <code>new String("x") !== "x"</code> и что такое autoboxing.</p>
+
+```javascript
+let a = { n: 1 };
+let b = a;           // b получает копию ссылки, а не сам объект
+b.n = 2;
+console.log(a.n);    // 2 — оба указателя ведут в одно место в heap
+
+let x = 5;
+let y = x;           // копия значения
+y = 99;
+console.log(x);      // 5 — x не изменился
+```
+
+```javascript
+// Сравнение объектов — по ссылке, не по содержимому
+console.log({} === {});        // false — два разных объекта в памяти
+console.log([] === []);        // false — та же история
+
+const A = { v: 1 };
+const B = A;
+console.log(A === B);          // true — одна и та же ссылка
+```
+
+```javascript
+// Autoboxing: движок временно оборачивает примитив в объект
+'hello'.toUpperCase();   // OK: движок создаёт new String('hello'), вызывает метод, уничтожает
+(42).toFixed(2);         // OK: new Number(42) -&gt; метод -&gt; уничтожен
+
+// Явный wrapper-объект != примитив
+const s = new String('hi');
+typeof s;                // 'object' — не 'string'!
+s === 'hi';              // false
+// null/undefined wrapper не существует — поэтому null.foo → TypeError
+```
+
+<p class="summary"><strong>Итог:</strong> Семь примитивов (string, number, boolean, null, undefined, bigint, symbol) — immutable, копируются по значению. Объекты, массивы, функции — по ссылке.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Autoboxing применяется только к string, number, boolean, symbol, bigint. Для <code>null</code> и <code>undefined</code> объекта-обёртки нет, поэтому <code>null.toString()</code> немедленно бросает TypeError.</aside>

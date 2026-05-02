@@ -1,0 +1,67 @@
+---
+title: "Declaration Merging & Module Augmentation"
+description: "Уникальная фича TS, без которой не расширить lib.d.ts, jest, express и т.п. На интервью просят: «Как добавить req.user в Express?» — через m"
+---
+
+<p>Уникальная фича TS, без которой не расширить lib.d.ts, jest, express и т.п. На интервью просят: «Как добавить <code>req.user</code> в Express?» — через module augmentation. Красный флаг — путать <code>declare module</code> с <code>declare namespace</code>, не знать про global augmentation.</p>
+
+<p>Слияние interface и namespace:</p>
+
+```typescript
+interface Config { host: string }
+interface Config { port: number } // сливается
+const c: Config = { host: 'h', port: 80 };
+
+// namespace + interface (companion)
+class Service {}
+namespace Service {
+  export const VERSION = '1.0';
+  export interface Options { retries: number }
+}
+const v = Service.VERSION;
+const o: Service.Options = { retries: 3 };
+
+```
+
+<p>Module augmentation — расширяем чужой модуль:</p>
+
+```typescript
+// types/express.d.ts
+import 'express';
+
+declare module 'express-serve-static-core' {
+  interface Request {
+    user?: { id: string; role: 'admin' | 'user' };
+  }
+}
+
+// теперь в коде:
+import type { Request } from 'express';
+function h(req: Request) { return req.user?.id; }
+
+```
+
+<p>Global augmentation — лезем в глобальные типы:</p>
+
+```typescript
+// types/global.d.ts
+export {}; // делает файл модулем
+
+declare global {
+  interface Window {
+    analytics: { track(event: string): void };
+  }
+  // расширяем встроенный тип
+  interface Array&lt;T&gt; {
+    last(): T | undefined;
+  }
+}
+
+window.analytics.track('login');
+[1, 2, 3].last(); // 3
+
+```
+
+<p class="summary"><strong>Итог:</strong> Declaration merging работает у interface/namespace; для расширения внешних модулей — <code>declare module 'name'</code>, для глобалей — <code>declare global</code>.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Файл с <code>declare global</code> должен быть модулем (иметь <code>import</code>/<code>export</code>), иначе всё внутри становится частью неявного скрипта и augmentation не работает.</aside>

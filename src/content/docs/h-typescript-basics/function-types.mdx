@@ -1,0 +1,54 @@
+---
+title: "Function Types: overloads, this, rest"
+description: "Часто валят на нюансах: чем void отличается от undefined в return-позиции, что значит this -параметр, как работают overloads и почему лучше"
+---
+
+<p>Часто валят на нюансах: чем <code>void</code> отличается от <code>undefined</code> в return-позиции, что значит <code>this</code>-параметр, как работают overloads и почему лучше union вместо них. Красный флаг — писать overloads, когда хватает union, или возвращать <code>boolean</code> там, где нужен <code>x is T</code>.</p>
+
+<p><code>void</code> в TS — особый: callback, возвращающий что угодно, совместим с <code>() =&gt; void</code>.</p>
+
+```typescript
+const xs: number[] = [];
+function each&lt;T&gt;(arr: T[], fn: (x: T) =&gt; void) { arr.forEach(fn); }
+
+// Этот callback возвращает number, но контракт принимает любую возвращаемую функцию
+each([1, 2], x =&gt; xs.push(x)); // ок: push возвращает number, а контракт void
+
+// Зато явный () =&gt; undefined — это уже именно undefined
+const f1: () =&gt; void = () =&gt; 42;       // ок
+// const f2: () =&gt; undefined = () =&gt; 42; // ошибка
+
+```
+
+<p>Overloads — устаревшая практика для большинства случаев; обычно лучше union/conditional types.</p>
+
+```typescript
+// Старый стиль — overloads
+function get(key: 'name'): string;
+function get(key: 'age'): number;
+function get(key: string): unknown {
+  return ({ name: 'Ada', age: 36 } as Record&lt;string, unknown&gt;)[key];
+}
+
+// Современнее — обобщённая функция через keyof
+type User = { name: string; age: number };
+const user: User = { name: 'Ada', age: 36 };
+function pick&lt;K extends keyof User&gt;(k: K): User[K] { return user[k]; }
+
+```
+
+<p><code>this</code>-параметр — фейковый первый параметр для типизации контекста:</p>
+
+```typescript
+interface Btn { label: string }
+
+function bindClick(this: Btn, e: { target: unknown }) {
+  console.log(this.label, e.target);
+}
+// bindClick.call({ label: 'Ok' }, { target: null });
+
+```
+
+<p class="summary"><strong>Итог:</strong> Используй union/keyof вместо overloads, помни о специальном поведении <code>void</code> в callback-позиции, типизируй <code>this</code>, когда оно используется.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>(): void</code> в callback допускает любой return — это ловушка, если ты ждёшь, что callback ничего не вернёт. Хочешь строго — используй <code>(): undefined</code> или валидируй результат.</aside>

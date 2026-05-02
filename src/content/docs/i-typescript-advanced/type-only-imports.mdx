@@ -1,0 +1,51 @@
+---
+title: "import type / export type"
+description: "Тонкий, но важный набор флагов. Под isolatedModules и verbatimModuleSyntax bundler/SWC/esbuild обязательно требуют, чтобы типы импортировали"
+---
+
+<p>Тонкий, но важный набор флагов. Под <code>isolatedModules</code> и <code>verbatimModuleSyntax</code> bundler/SWC/esbuild обязательно требуют, чтобы типы импортировались через <code>import type</code>. На интервью спросят, зачем эти флаги и почему «лишние» runtime-импорты типов ломают tree shaking.</p>
+
+<p>Type-only imports/exports:</p>
+
+```typescript
+// Чистый тип — runtime-кода нет
+import type { User } from './user';
+
+// Смешанный импорт: можно пометить отдельные имена как type
+import { type User as U, createUser } from './user';
+
+// Type-only export
+export type { User };
+
+```
+
+<p>Что делают флаги:</p>
+
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "isolatedModules": true,        // запрещает фичи, не транспилируемые по одному файлу
+    "verbatimModuleSyntax": true    // TS 5.0+: оставляет import/export как написаны
+  }
+}
+
+// Под verbatimModuleSyntax:
+//  - import { User } — компилируется в runtime-импорт (даже если User это только type)
+//  - import type { User } — стирается из выхода
+
+```
+
+<p>Почему это важно для бандлеров:</p>
+
+```typescript
+// Без verbatimModuleSyntax TS «угадывает» и удаляет неиспользуемые импорты типов.
+// esbuild/SWC/Babel так делать не умеют — они один файл за раз.
+// Если не пометить тип как `import type`, бандлер оставит ненужный runtime-импорт,
+// что мешает tree shaking и может тащить side effects.
+
+```
+
+<p class="summary"><strong>Итог:</strong> Под <code>verbatimModuleSyntax</code>/<code>isolatedModules</code> всегда используй <code>import type</code> для типов — это требование bundler'ов и условие предсказуемого вывода.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>verbatimModuleSyntax</code> заменяет старые <code>importsNotUsedAsValues</code> и <code>preserveValueImports</code>. Если включаешь — пройдись по проекту, иначе получишь сотни ошибок на старых смешанных импортах.</aside>

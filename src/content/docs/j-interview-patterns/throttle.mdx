@@ -1,0 +1,113 @@
+---
+title: "Throttle"
+description: "Throttle ограничивает частоту вызовов до максимум одного раза за интервал. На собеседованиях просят реализовать с нуля и объяснить разницу с"
+---
+
+<p>Throttle ограничивает частоту вызовов до максимум одного раза за интервал. На собеседованиях просят реализовать с нуля и объяснить разницу с debounce: throttle гарантирует регулярные вызовы при непрерывном потоке событий (scroll, mousemove), debounce — паузу после серии. Интервьюер ждёт опции <code>leading</code>/<code>trailing</code>.</p>
+
+<p>Полная timestamp-реализация с leading/trailing (interview-grade):</p>
+
+```javascript
+/**
+ * Гарантирует, что fn вызывается не чаще одного раза за limit мс.
+ * @param {Function} fn
+ * @param {number}   limit
+ * @param {{ leading?: boolean; trailing?: boolean }} [opts]
+ */
+function throttle(fn, limit, { leading = true, trailing = true } = {}) {
+  let lastCallTime = 0;   // время последнего реального вызова fn
+  let timerId;
+  let lastCtx, lastArgs;
+
+  function invoke(time) {
+    lastCallTime = time;
+    fn.apply(lastCtx, lastArgs);
+  }
+
+  function throttled(...args) {
+    const now = Date.now();
+    lastCtx  = this;
+    lastArgs = args;
+
+    // Пропустить leading: сделать вид что вызов уже был (но без invoke)
+    if (!lastCallTime &amp;&amp; !leading) lastCallTime = now;
+
+    const remaining = limit - (now - lastCallTime);
+
+    if (remaining &lt;= 0 || remaining &gt; limit) {
+      // Пора вызывать
+      if (timerId) { clearTimeout(timerId); timerId = undefined; }
+      invoke(now);
+    } else if (!timerId &amp;&amp; trailing) {
+      // Запланировать trailing-вызов
+      timerId = setTimeout(() =&gt; {
+        timerId = undefined;
+        lastCallTime = leading ? Date.now() : 0;
+        fn.apply(lastCtx, lastArgs);
+      }, remaining);
+    }
+  }
+
+  throttled.cancel = () =&gt; {
+    clearTimeout(timerId);
+    timerId    = undefined;
+    lastCallTime = 0;
+  };
+
+  return throttled;
+}
+
+// usage: прогресс-бар прокрутки — не чаще 1 раза / 60 мс
+const onScroll = throttle(() =&gt; updateProgressBar(), 60);
+window.addEventListener('scroll', onScroll);
+
+// Сравнение:
+// debounce(fn, 300) при непрерывном скролле = вызов ТОЛЬКО после остановки
+// throttle(fn, 300) при непрерывном скролле = вызов каждые ~300 мс
+```
+
+<p>Простые версии — показываем как разминку перед полной реализацией:</p>
+
+```javascript
+// ─── Timestamp-версия (leading only) — простейший вариант ────────────────
+function throttleTimestamp(fn, limit) {
+  let lastTime = 0;
+  return function (...args) {
+    const now = Date.now();
+    if (now - lastTime &gt;= limit) {
+      lastTime = now;
+      return fn.apply(this, args);
+    }
+  };
+}
+
+// ─── Flag-версия (leading only, без точного времени) ──────────────────────
+function throttleFlag(fn, limit) {
+  let waiting = false;
+  return function (...args) {
+    if (!waiting) {
+      fn.apply(this, args);
+      waiting = true;
+      setTimeout(() =&gt; { waiting = false; }, limit);
+    }
+  };
+}
+
+// Когда throttle, когда debounce?
+// ─ scroll / mousemove / resize   → throttle  (нужен прогресс в реальном времени)
+// ─ search input / form autosave  → debounce  (нужен финальный результат после паузы)
+// ─ защита от двойного клика      → throttle { leading:true, trailing:false }
+// ─ window resize → пересчёт      → debounce  (нас интересует конечный размер)
+
+// Различие timestamp vs flag:
+// timestamp: учитывает реальное прошедшее время → точнее
+// flag:      ровно limit мс после первого вызова → проще, чуть менее точно
+```
+
+<h4>Сложность</h4>
+
+<ul><li><b>Время:</b> O(1) на каждый вызов</li><li><b>Память:</b> O(1) — один таймер и timestamp последнего вызова</li></ul>
+
+<p class="summary"><strong>Итог:</strong> Throttle через timestamp: leading/trailing опции, cancel(). Timestamp-версия точнее flag-версии. Где throttle, где debounce — ключевое отличие для собеседования.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Ловушка: flag-based throttle не вызывает trailing-обновление после остановки. Для прогресс-баров прокрутки нужна <code>trailing: true</code>, иначе последняя позиция скролла не будет отражена. Другая ловушка: забыть про <code>remaining &gt; limit</code> — защита от отрицательного clock skew.</aside>

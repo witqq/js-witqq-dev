@@ -1,0 +1,40 @@
+---
+title: "Enums vs Union of literals"
+description: "Holy war на интервью. После TS 5.x команда официально не рекомендует numeric/regular enum в новых проектах: генерируется runtime-код, плохо"
+---
+
+<p>Holy war на интервью. После TS 5.x команда официально не рекомендует numeric/regular <code>enum</code> в новых проектах: генерируется runtime-код, плохо tree-shake'ится, не работает с <code>isolatedModules</code> у const enum. Альтернатива — union of literals + <code>as const</code>-объект. Красный флаг — не знать различий numeric vs string vs const enum.</p>
+
+<p>Регулярный enum vs union:</p>
+
+```typescript
+// Старый стиль: numeric enum (генерирует объект в runtime)
+enum RoleEnum { Admin, Editor, Viewer } // 0,1,2 — ловушка совместимости
+
+// Идиоматично сегодня
+type Role = 'admin' | 'editor' | 'viewer';
+
+// Если нужен runtime-объект — as const
+const Role = {
+  Admin:  'admin',
+  Editor: 'editor',
+  Viewer: 'viewer',
+} as const;
+type RoleT = typeof Role[keyof typeof Role]; // 'admin'|'editor'|'viewer'
+
+```
+
+<p>String enum безопаснее numeric, но всё равно генерирует код и не дружит с <code>isolatedModules</code>:</p>
+
+```typescript
+enum Status { Ok = 'OK', Err = 'ERR' } // ок, но runtime-объект остаётся
+
+// const enum инлайнится, но требует preserveConstEnums/isolatedModules-нюансов:
+const enum HttpCode { Ok = 200, NotFound = 404 }
+const c = HttpCode.Ok; // в коде: const c = 200;
+
+```
+
+<p class="summary"><strong>Итог:</strong> В новых проектах предпочитай <code>union of literals</code> (+ <code>as const</code>-объект, если нужен runtime). Enum — только если стайлгайд требует.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>const enum</code> ломается при <code>isolatedModules: true</code> (esbuild/SWC/Babel/Vite). Numeric enum допускает присваивание любого number — type-safety мнимая.</aside>

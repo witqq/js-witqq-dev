@@ -1,0 +1,93 @@
+---
+title: "Bundling / Code-splitting / Tree-shaking"
+description: "Современные бандлеры (Webpack, Rollup, Vite, esbuild, Turbopack) решают задачи объединения модулей, удаления мёртвого кода и разбиения на ча"
+---
+
+<p>Современные бандлеры (Webpack, Rollup, Vite, esbuild, Turbopack) решают задачи объединения модулей, удаления мёртвого кода и разбиения на чанки; TechLead должен объяснить, почему tree-shaking не работает с CommonJS и как правильно настроить code-splitting для снижения TTI.</p>
+
+```javascript
+// Tree-shaking: работает ТОЛЬКО с ES Modules (статический анализ импортов)
+// ✅ tree-shakeable
+export function add(a, b)      { return a + b; }
+export function subtract(a, b) { return a - b; }
+import { add } from './math.js';                          // subtract не попадёт в bundle
+
+// ❌ НЕ tree-shakeable (CommonJS — динамический require)
+// module.exports = { add, subtract };
+// const { add } = require('./math');                     // бандлер не знает что нужно
+
+// package.json: sideEffects для агрессивного tree-shaking
+// {
+//   "sideEffects": false,              // все модули — pure, можно удалять неиспользуемое
+//   "sideEffects": ["*.css", "*.svg"]  // только эти файлы имеют side effects
+// }
+
+// Анализ бандла — обязательный инструмент TechLead
+// npx webpack-bundle-analyzer webpack-stats.json
+// npx vite-bundle-visualizer
+// npx source-map-explorer dist/app.js
+// → находим дубли, неожиданно большие зависимости, неправильный tree-shaking
+
+```
+
+```javascript
+// Code Splitting: динамический import() → отдельный чанк, загружается по требованию
+// Route-based splitting (React)
+const Dashboard = React.lazy(() =&gt; import('./pages/Dashboard'));
+const Settings  = React.lazy(() =&gt; import('./pages/Settings'));
+
+function App() {
+  return (
+    &lt;Suspense fallback={&lt;PageSpinner /&gt;}&gt;
+      &lt;Routes&gt;
+        &lt;Route path="/dashboard" element={&lt;Dashboard /&gt;} /&gt;
+        &lt;Route path="/settings"  element={&lt;Settings /&gt;}  /&gt;
+      &lt;/Routes&gt;
+    &lt;/Suspense&gt;
+  );
+}
+
+// Prefetch: загрузить чанк заранее (до перехода на маршрут)
+// Webpack: import(/* webpackPrefetch: true, webpackChunkName: "dashboard" */ './pages/Dashboard')
+// Vite: автоматически добавляет &lt;link rel="modulepreload"&gt; в HTML
+
+// Component-level splitting: тяжёлые зависимости (редакторы, чарты, PDF-viewer)
+const PdfViewer = React.lazy(() =&gt; import('./PdfViewer'));
+// PdfViewer + его зависимости → отдельный чанк, загружается только при открытии PDF
+
+```
+
+```javascript
+// Vite / Rollup: стратегия чанков для оптимального кэширования
+// vite.config.ts
+export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // vendor: редко меняется → долгий Cache-Control: immutable + content hash
+          vendor:  ['react', 'react-dom'],
+          ui:      ['@radix-ui/react-dialog', '@radix-ui/react-dropdown-menu'],
+          charts:  ['recharts', 'd3-scale'],
+          // app-чанки: часто меняются → короткий кэш или без кэша
+        },
+      },
+    },
+    chunkSizeWarningLimit: 500,                           // KB — порог предупреждения
+  },
+});
+
+// Цели для First Load JS (gzip):
+// Critical path (main + vendor chunks): &lt; 200 КБ
+// Lazy-loaded chunks:                   &lt; 50 КБ каждый
+// Метрика: @next/bundle-analyzer (Next.js) или vite-plugin-inspect
+
+// HTTP/2 + многочисленные мелкие чанки vs HTTP/1.1 + monolith:
+// HTTP/2 мультиплексирует → больше мелких чанков — ОК
+// HTTP/1.1 (6 соединений) → оптимальнее несколько крупных чанков
+
+```
+
+<p class="summary"><strong>Итог:</strong> Tree-shaking требует ES Modules и корректного sideEffects; code-splitting делит bundle на чанки для быстрого TTI; vendor-чанки обеспечивают долгое кэширование.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Side-effectful импорты (polyfills, CSS-модули, Sentry.init) неправильно удаляются при <code>"sideEffects": false</code> — явно перечисляйте их. Dynamic <code>import()</code> внутри циклов или условий создаёт чанк для каждой ветки — используйте <code>manualChunks</code>. Babel-плагины (transform-modules-commonjs) конвертируют ESM в CJS и ломают tree-shaking — проверяйте конфиг.</aside>

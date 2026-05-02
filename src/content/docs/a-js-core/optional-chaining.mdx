@@ -1,0 +1,51 @@
+---
+title: "Optional Chaining ?."
+description: "В одной фразе: ?. прерывает вычисление цепочки и возвращает undefined если левая часть null или undefined , вместо броска TypeError. Незамен"
+---
+
+<p>В одной фразе: <code>?.</code> прерывает вычисление цепочки и возвращает <code>undefined</code> если левая часть <code>null</code> или <code>undefined</code>, вместо броска TypeError. Незаменим при работе с глубоко вложенными структурами и ответами внешних API.</p>
+
+```javascript
+// Три синтаксические формы: .prop, .(), [expr]
+const resp = { data: null };
+
+// resp.data.user.name  → TypeError: Cannot read properties of null
+
+resp.data?.user?.name;      // undefined — property access
+resp.data?.getUser?.();     // undefined — метод не вызван, нет TypeError
+resp.data?.['user']?.name;  // undefined — computed key
+```
+
+```javascript
+// Short-circuit: правая часть не вычисляется вообще
+let called = false;
+const sideEffect = () =&gt; { called = true; return 'x'; };
+
+const obj = null;
+obj?.method(sideEffect());  // sideEffect НЕ вызвана!
+console.log(called);        // false — важно для производительности и side-effects
+
+// Комбо с ?? для дефолтных значений
+function getCity(api) {
+    return api?.user?.address?.city ?? 'Unknown';
+}
+```
+
+```javascript
+// Важный нюанс: ?. проверяет только null/undefined, не "callable"
+const obj = { greet: null };
+
+obj.greet?.();     // undefined — greet равно null, вызов пропущен
+obj.missing?.();   // undefined — missing === undefined, вызов пропущен
+
+const obj2 = { greet: 'hello' };
+// obj2.greet?.()  → TypeError: obj2.greet is not a function
+// ?. "прошёл" т.к. greet не null/undefined, но вызов строки — TypeError
+
+// Нельзя слева от присваивания:
+// obj?.prop = 1  → SyntaxError
+```
+
+<p class="summary"><strong>Итог:</strong> <code>?.</code> "short-circuits": при null/undefined вся правая часть не вычисляется. Работает только для чтения — слева от присваивания запрещён.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>?.</code> проверяет только <code>null</code>/<code>undefined</code>. Если свойство существует но не является функцией — <code>obj.prop?.()</code> всё равно бросит TypeError.</aside>

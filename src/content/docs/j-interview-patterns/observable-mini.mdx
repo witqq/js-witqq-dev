@@ -1,0 +1,142 @@
+---
+title: "Mini Observable"
+description: "Observable-паттерн проверяет понимание lazy execution, push-потоков данных и разницы с Promise. Observable «холодный» — выполнение начинаетс"
+---
+
+<p>Observable-паттерн проверяет понимание lazy execution, push-потоков данных и разницы с Promise. Observable «холодный» — выполнение начинается при subscribe и останавливается при unsubscribe. Интервьюер ждёт: subscribe/unsubscribe, операторы map/filter, понимание разницы с EventEmitter и Promise.</p>
+
+<p>Минимальный Observable с операторами map/filter и фабричными методами:</p>
+
+```javascript
+/**
+ * Минимальный Observable (подмножество TC39 proposal / RxJS).
+ * «Холодный»: subscriber-функция запускается заново для каждого subscribe().
+ */
+class Observable {
+  /**
+   * @param {(observer: Observer) =&gt; (() =&gt; void) | void} subscriberFn
+   * @typedef {{ next(v: any): void; error(e: any): void; complete(): void }} Observer
+   */
+  constructor(subscriberFn) {
+    this._sub = subscriberFn;
+  }
+
+  /**
+   * Подписаться на поток.
+   * @param {Partial&lt;Observer&gt; | ((v: any) =&gt; void)} observer
+   * @returns {{ unsubscribe(): void }}
+   */
+  subscribe(observer) {
+    const obs = typeof observer === 'function'
+      ? { next: observer, error: console.error, complete: () =&gt; {} }
+      : { next: () =&gt; {}, error: console.error, complete: () =&gt; {}, ...observer };
+
+    let closed = false;
+
+    // Защита от вызовов после unsubscribe
+    const safe = {
+      next:     v =&gt; { if (!closed) obs.next(v); },
+      error:    e =&gt; { if (!closed) { closed = true; obs.error(e); } },
+      complete: () =&gt; { if (!closed) { closed = true; obs.complete(); } },
+    };
+
+    const cleanup = this._sub(safe) ?? (() =&gt; {});
+
+    return {
+      unsubscribe() { closed = true; cleanup(); },
+    };
+  }
+
+  /** Оператор map — возвращает новый Observable без подписки. */
+  map(fn) {
+    return new Observable(observer =&gt; {
+      const sub = this.subscribe({
+        next:     v =&gt; observer.next(fn(v)),
+        error:    e =&gt; observer.error(e),
+        complete: () =&gt; observer.complete(),
+      });
+      return () =&gt; sub.unsubscribe(); // cleanup пробрасывается вверх
+    });
+  }
+
+  /** Оператор filter. */
+  filter(pred) {
+    return new Observable(observer =&gt; {
+      const sub = this.subscribe({
+        next:     v =&gt; pred(v) &amp;&amp; observer.next(v),
+        error:    e =&gt; observer.error(e),
+        complete: () =&gt; observer.complete(),
+      });
+      return () =&gt; sub.unsubscribe();
+    });
+  }
+
+  /** Фабрика: Observable из набора значений. */
+  static of(...values) {
+    return new Observable(observer =&gt; {
+      for (const v of values) observer.next(v);
+      observer.complete();
+    });
+  }
+
+  /** Фабрика: Observable из DOM-события с автоматическим cleanup. */
+  static fromEvent(target, eventName) {
+    return new Observable(observer =&gt; {
+      const handler = e =&gt; observer.next(e);
+      target.addEventListener(eventName, handler);
+      return () =&gt; target.removeEventListener(eventName, handler); // ключевой cleanup!
+    });
+  }
+}
+```
+
+<p>Использование, lazy execution и разница с Promise / EventEmitter:</p>
+
+```javascript
+// ─── Базовое использование ────────────────────────────────────────────────
+const nums$ = Observable.of(1, 2, 3, 4, 5);
+const even$ = nums$.filter(x =&gt; x % 2 === 0).map(x =&gt; x * 10);
+
+const sub = even$.subscribe({
+  next:     v  =&gt; console.log(v),     // 20, 40
+  complete: () =&gt; console.log('done'),
+});
+// sub.unsubscribe() если нужно прервать
+
+// ─── «Холодный» vs «горячий» ─────────────────────────────────────────────
+// Каждый subscribe запускает независимый поток (cold!)
+const counter$ = new Observable(observer =&gt; {
+  let n = 0;
+  const id = setInterval(() =&gt; observer.next(n++), 100);
+  return () =&gt; clearInterval(id); // без этого — утечка!
+});
+
+const sub1 = counter$.subscribe(v =&gt; console.log('A:', v)); // независимый счётчик
+const sub2 = counter$.subscribe(v =&gt; console.log('B:', v)); // независимый счётчик
+
+setTimeout(() =&gt; {
+  sub1.unsubscribe(); // clearInterval вызывается для sub1
+  sub2.unsubscribe(); // clearInterval вызывается для sub2
+}, 350);
+
+// ─── Операторы на практике ────────────────────────────────────────────────
+const clicks$ = Observable.fromEvent(document, 'click')
+  .filter(e =&gt; e.target.matches('.btn'))
+  .map(e =&gt; ({ x: e.clientX, y: e.clientY }));
+
+const clickSub = clicks$.subscribe(pos =&gt; updateCursor(pos));
+setTimeout(() =&gt; clickSub.unsubscribe(), 5000); // listener удалён автоматически
+
+// ─── Сравнение подходов ───────────────────────────────────────────────────
+// Promise:       одно значение, eager (уже выполняется), нет отмены
+// EventEmitter:  «горячий», пропускает события до подписки, нет cleanup
+// Observable:    lazy (cold), многократные значения, отмена через unsubscribe
+```
+
+<h4>Сложность</h4>
+
+<ul><li><b>Время:</b> O(1) subscribe; O(n·k) для n значений и k операторов в цепочке</li><li><b>Память:</b> O(k) стек операторов; значения не буферизуются (streaming)</li></ul>
+
+<p class="summary"><strong>Итог:</strong> Observable: lazy push-поток, subscribe запускает выполнение, unsubscribe вызывает cleanup. map/filter возвращают новый Observable. Холодный — независимый поток для каждого подписчика.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Ловушка: не вернуть cleanup-функцию из subscriberFn при использовании таймеров/событий — утечка памяти при unsubscribe. В операторе map cleanup внутреннего subscribe должен пробрасываться наружу, иначе unsubscribe внешнего не остановит внутренний поток.</aside>

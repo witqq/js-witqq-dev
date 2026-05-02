@@ -1,0 +1,49 @@
+---
+title: "Regex Essentials"
+description: "В одной фразе: RegExp с флагом g — stateful объект: свойство lastIndex меняется между вызовами, что приводит к трудноуловимым багам при пере"
+---
+
+<p>В одной фразе: RegExp с флагом <code>g</code> — stateful объект: свойство <code>lastIndex</code> меняется между вызовами, что приводит к трудноуловимым багам при переиспользовании. На собесе проверяют named capture groups, lookahead/lookbehind, флаги и ловушку с <code>/g</code> в цикле.</p>
+
+```javascript
+// Named capture groups (ES2018): читаемее и стабильнее numbered
+const dateRe = /(?&lt;year&gt;\d{4})-(?&lt;month&gt;\d{2})-(?&lt;day&gt;\d{2})/;
+const m = '2024-01-15'.match(dateRe);
+const { year, month, day } = m.groups; // year='2024', month='01', day='15'
+
+// replace с named groups через $&lt;name&gt;
+'2024-01-15'.replace(
+    /(?&lt;year&gt;\d{4})-(?&lt;month&gt;\d{2})-(?&lt;day&gt;\d{2})/,
+    '$&lt;day&gt;/$&lt;month&gt;/$&lt;year&gt;'
+); // '15/01/2024'
+```
+
+```javascript
+// Lookahead / Lookbehind: проверка контекста без захвата
+// Lookahead (?=...) — за совпадением следует паттерн
+'100px 200em 300px'.match(/\d+(?=px)/g);    // ['100', '300']
+
+// Lookbehind ES2018 (?&lt;=...) — перед совпадением стоит паттерн
+'$100 €200 $300'.match(/(?&lt;=$)\d+/g);      // ['100', '300']
+
+// Negative lookahead (?!...) и lookbehind (?&lt;!...)
+'100px 200em'.match(/\d+(?!px)(?&lt;!\d)em/g); // ищем число перед em, но не px
+```
+
+```javascript
+// Ловушка: /g флаг и lastIndex — stateful regex
+const re = /\d+/g;
+re.test('abc123'); // true,  re.lastIndex = 6
+re.test('456def'); // false! поиск начат с позиции 6 — не нашли
+re.test('789');    // true,  сброс lastIndex (не нашли с 6, начали с 0)
+
+// ✅ String.matchAll — возвращает итерируемое, не мутирует re.lastIndex
+const str = 'abc123def456';
+const matches = [...str.matchAll(/\d+/g)];
+matches.map(m =&gt; m[0]); // ['123', '456']
+// Каждый match содержит: m[0]=вся строка, m.index, m.groups, m.input
+```
+
+<p class="summary"><strong>Итог:</strong> Флаг <code>g</code> делает regex stateful через <code>lastIndex</code>. <code>String.matchAll</code> — предпочтительный способ получить все совпадения с группами.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Regex с флагом <code>/g</code> в цикле через <code>.test()</code> меняет lastIndex. Если паттерн может дать нулевое совпадение (например <code>/a*/g</code>) — бесконечный цикл. Решение: <code>matchAll</code>, или сбрасывать <code>re.lastIndex = 0</code> перед каждым использованием.</aside>

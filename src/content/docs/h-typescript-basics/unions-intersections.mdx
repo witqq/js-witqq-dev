@@ -1,0 +1,44 @@
+---
+title: "Union & Intersection"
+description: "Базовая алгебра типов. Частая путаница: A | B «может быть либо A, либо B» — то есть пересечение возможностей. А A & B требует одновременно в"
+---
+
+<p>Базовая алгебра типов. Частая путаница: <code>A | B</code> «может быть либо A, либо B» — то есть пересечение возможностей. А <code>A &amp; B</code> требует одновременно все поля. На интервью просят объяснить, что такое юнион функций и почему у него можно вызвать только общие методы (intersection of capabilities).</p>
+
+<p>Union — значение может быть одним из, поэтому доступны только общие операции.</p>
+
+```typescript
+type Id = string | number;
+
+function len(id: Id) {
+  // id.length;        // ошибка: number нет .length
+  if (typeof id === 'string') return id.length;
+  return String(id).length;
+}
+
+// Юнион функций: можно вызывать только с пересечением аргументов
+type Cb = ((s: string) =&gt; void) | ((n: number) =&gt; void);
+declare const cb: Cb;
+// cb('x'); // Error: each member of Cb expects different arg
+
+```
+
+<p>Intersection — значение должно удовлетворять всем составляющим одновременно.</p>
+
+```typescript
+type WithId   = { id: string };
+type WithName = { name: string };
+type User = WithId &amp; WithName; // обязаны быть оба поля
+
+const u: User = { id: 'u_1', name: 'Ada' };
+
+// Конфликт типов даёт never у поля
+type Bad = { x: number } &amp; { x: string }; // x: number &amp; string = never
+
+```
+
+<p>Интуиция: union расширяет множество значений, intersection сужает. У объектных типов поведение «выглядит наоборот» из-за того, что объект — это набор требований.</p>
+
+<p class="summary"><strong>Итог:</strong> <code>|</code> — общее поведение значения; <code>&amp;</code> — общее поведение требований к объекту.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>&#123;x:number&#125; &amp; &#123;x:string&#125;</code> компилируется, но даёт <code>x: never</code>. Невозможный тип не всегда вызывает ошибку сразу — она проявится при попытке присвоить значение.</aside>

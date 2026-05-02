@@ -1,0 +1,73 @@
+---
+title: "Decorators (Stage 3 / TS 5.0)"
+description: "TC39 Stage 3 — это новые декораторы, не experimentalDecorators . На интервью спрашивают разницу: новые принимают (value, context) , не имеют"
+---
+
+<p>TC39 Stage 3 — это новые декораторы, не <code>experimentalDecorators</code>. На интервью спрашивают разницу: новые принимают <code>(value, context)</code>, не имеют доступа к prototype, не передают <code>PropertyDescriptor</code>. Красный флаг — писать на старом синтаксисе и не знать про <code>ClassMethodDecoratorContext</code>.</p>
+
+<p>Старые vs новые — сигнатуры и tsconfig:</p>
+
+```typescript
+// experimentalDecorators (legacy):
+// function log(target, key, descriptor) { ... }
+
+// Stage 3 (TS 5.0+, без experimentalDecorators):
+function logged&lt;This, Args extends any[], Return&gt;(
+  target: (this: This, ...args: Args) =&gt; Return,
+  context: ClassMethodDecoratorContext&lt;This, (this: This, ...args: Args) =&gt; Return&gt;
+) {
+  const name = String(context.name);
+  return function (this: This, ...args: Args): Return {
+    console.log(`-&gt; ${name}`, args);
+    const r = target.apply(this, args);
+    console.log(`&lt;- ${name}`, r);
+    return r;
+  };
+}
+
+class Api {
+  @logged
+  get(id: string) { return { id }; }
+}
+
+```
+
+<p>Field/getter/accessor декораторы — у каждого свой context:</p>
+
+```typescript
+function nonEnumerable&lt;T, V&gt;(
+  _value: undefined,
+  context: ClassFieldDecoratorContext&lt;T, V&gt;
+) {
+  context.addInitializer(function () {
+    Object.defineProperty(this, context.name, { enumerable: false });
+  });
+}
+
+class User {
+  @nonEnumerable
+  internalId = crypto.randomUUID();
+}
+
+```
+
+<p>Декоратор класса — заменяет конструктор:</p>
+
+```typescript
+function sealed&lt;T extends new (...a: any[]) =&gt; any&gt;(
+  value: T,
+  _context: ClassDecoratorContext&lt;T&gt;
+) {
+  Object.seal(value);
+  Object.seal(value.prototype);
+  return value;
+}
+
+@sealed
+class Service { name = 'svc' }
+
+```
+
+<p class="summary"><strong>Итог:</strong> Новые декораторы — это <code>(value, context)</code>, без <code>PropertyDescriptor</code>; включаются без <code>experimentalDecorators</code> в TS 5.x.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Старые и новые декораторы несовместимы. <code>experimentalDecorators: true</code> переключает компилятор обратно в legacy-режим, и Stage 3 в этом режиме не работает.</aside>

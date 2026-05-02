@@ -1,0 +1,96 @@
+---
+title: "Performance Metrics: Core Web Vitals"
+description: "Google Core Web Vitals (LCP, INP, CLS) стали официальными сигналами ранжирования с 2021–2024 гг.; умение объяснить каждую метрику, измерить"
+---
+
+<p>Google Core Web Vitals (LCP, INP, CLS) стали официальными сигналами ранжирования с 2021–2024 гг.; умение объяснить каждую метрику, измерить её в коде и предложить конкретные оптимизации — обязательный навык TechLead в компаниях с серьёзным вниманием к production-перформансу.</p>
+
+```javascript
+// Core Web Vitals: порог Good/Needs Improvement/Poor (75-й перцентиль пользователей)
+//
+// Метрика  Что измеряет                         Good      Poor
+// ───────  ────────────────────────────────────  ────────  ──────
+// LCP      Largest Contentful Paint (загрузка)  &lt;= 2.5s   &gt; 4s
+// INP      Interaction to Next Paint (отклик)   &lt;= 200ms  &gt; 500ms
+// CLS      Cumulative Layout Shift (стабильность) &lt;= 0.1  &gt; 0.25
+// TTFB     Time to First Byte (сервер)           &lt;= 800ms &gt; 1800ms
+// FCP      First Contentful Paint               &lt;= 1.8s   &gt; 3s
+//
+// FID (First Input Delay) заменён на INP в марте 2024 —
+// INP учитывает ВСЕ взаимодействия, не только первое.
+
+// Измерение через web-vitals (Google, ~2 КБ gzip)
+import { onLCP, onINP, onCLS, onFCP, onTTFB } from 'web-vitals';
+
+function sendToAnalytics({ name, value, rating, id }) {
+  navigator.sendBeacon('/analytics', JSON.stringify({ name, value, rating, id }));
+}
+onLCP(sendToAnalytics);
+onINP(sendToAnalytics);
+onCLS(sendToAnalytics);                                   // накапливается, отправляется при unload
+
+```
+
+```javascript
+// PerformanceObserver: низкоуровневый API браузера
+const po = new PerformanceObserver(list =&gt; {
+  for (const entry of list.getEntries()) {
+    console.log(entry.entryType, entry.name, (entry.duration ?? entry.startTime).toFixed(1));
+  }
+});
+po.observe({ type: 'largest-contentful-paint', buffered: true });
+po.observe({ type: 'layout-shift',             buffered: true });
+po.observe({ type: 'first-input',              buffered: true });
+po.observe({ type: 'longtask',                 buffered: true }); // &gt; 50ms блокирует INP
+
+// Поиск Long Tasks (виновники плохого INP)
+new PerformanceObserver(list =&gt; {
+  for (const t of list.getEntries()) {
+    if (t.duration &gt; 50) {
+      console.warn(`Long task: ${t.duration.toFixed(0)}ms`, {
+        startTime: t.startTime,
+        attribution: t.attribution,
+      });
+    }
+  }
+}).observe({ type: 'longtask' });
+
+// Navigation Timing (TTFB, DOMContentLoaded, load)
+const [nav] = performance.getEntriesByType('navigation');
+console.log('TTFB:', nav.responseStart - nav.requestStart);
+console.log('DOMContentLoaded:', nav.domContentLoadedEventEnd - nav.fetchStart);
+
+```
+
+```javascript
+// Оптимизации под каждую метрику
+
+// LCP: preload hero-image, fetchpriority
+// &lt;link rel="preload" as="image" href="/hero.webp" fetchpriority="high"&gt;
+// &lt;img src="/hero.webp" fetchpriority="high" width="1200" height="600"&gt;
+// Избегайте: lazy-loading hero image, render-blocking fonts/scripts
+
+// INP: разбивать длинные задачи через scheduler.yield()
+async function processLargeList(items) {
+  const CHUNK = 100;
+  for (let i = 0; i &lt; items.length; i++) {
+    process(items[i]);
+    if (i % CHUNK === 0 &amp;&amp; i &gt; 0) {
+      // Scheduler API (Chrome 115+) или fallback
+      await (typeof scheduler !== 'undefined' &amp;&amp; scheduler.yield
+        ? scheduler.yield()
+        : new Promise(r =&gt; setTimeout(r, 0)));
+    }
+  }
+}
+
+// CLS: резервировать размеры для медиа (избегать layout shift)
+// &lt;img width="800" height="600" src="photo.jpg"&gt;  &lt;!-- браузер резервирует место --&gt;
+// CSS: aspect-ratio: 16 / 9;  /* до загрузки */
+// Виновники CLS: font swap, динамические баннеры без min-height, lazy images без размеров
+
+```
+
+<p class="summary"><strong>Итог:</strong> LCP (загрузка), INP (интерактивность), CLS (стабильность) — метрики пользовательского опыта с прямым влиянием на SEO и конверсию; измеряйте на реальных устройствах (RUM).</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> FID заменён на INP (март 2024) — INP медленнее на сложных страницах и сложнее оптимизировать. CLS накапливается за всё время сессии, но сдвиги в течение 500мс после user-action исключаются из расчёта — scroll-triggered анимации не влияют на CLS. Lab-метрики (Lighthouse) и field-метрики (CrUX) расходятся: ориентируйтесь на field-данные.</aside>

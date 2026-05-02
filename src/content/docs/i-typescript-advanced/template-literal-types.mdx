@@ -1,0 +1,43 @@
+---
+title: "Template Literal Types"
+description: "TS 4.1+: можно строить и парсить строковые литералы на уровне типов. На интервью спрашивают про Capitalize / Uncapitalize / Uppercase / Lowe"
+---
+
+<p>TS 4.1+: можно строить и парсить строковые литералы на уровне типов. На интервью спрашивают про <code>Capitalize</code>/<code>Uncapitalize</code>/<code>Uppercase</code>/<code>Lowercase</code>, написать тип event-имён <code>'on$&#123;Capitalize&lt;K&gt;&#125;'</code>, разобрать URL по сегментам.</p>
+
+<p>Конкатенация и intrinsic-типы:</p>
+
+```typescript
+type Lang = 'en' | 'ru';
+type Page = 'home' | 'about';
+type Url = `/${Lang}/${Page}`;
+// '/en/home' | '/en/about' | '/ru/home' | '/ru/about'
+
+type EventName&lt;K extends string&gt; = `on${Capitalize&lt;K&gt;}`;
+type E = EventName&lt;'click' | 'hover'&gt;; // 'onClick' | 'onHover'
+
+type Lower = Lowercase&lt;'HELLO'&gt;;       // 'hello'
+
+```
+
+<p>Парсинг через <code>infer</code> + template literal:</p>
+
+```typescript
+// Разбор 'GET /users/:id' в { method, path }
+type Parse&lt;S&gt; =
+  S extends `${infer M} ${infer P}` ? { method: M; path: P } : never;
+
+type Route = Parse&lt;'GET /users/:id'&gt;; // { method: 'GET'; path: '/users/:id' }
+
+// Извлечение параметров маршрута
+type Params&lt;P extends string&gt; =
+  P extends `${string}:${infer Param}/${infer Rest}` ? Param | Params&lt;`/${Rest}`&gt; :
+  P extends `${string}:${infer Param}` ? Param : never;
+
+type R1 = Params&lt;'/users/:id/posts/:postId'&gt;; // 'id' | 'postId'
+
+```
+
+<p class="summary"><strong>Итог:</strong> Template literal types + <code>infer</code> = парсинг и генерация строк на уровне типов; intrinsic-обёртки покрывают регистр.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Огромные комбинации в template literal types легко взрывают компилятор: TS ставит лимит на размер union (~100k). Парсеры лучше делать ленивыми и узкими.</aside>

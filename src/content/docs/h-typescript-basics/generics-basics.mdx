@@ -1,0 +1,56 @@
+---
+title: "Generics Basics"
+description: "База, без которой не получится написать переиспользуемый код. На интервью просят написать identity , pluck с K extends keyof T и объяснить,"
+---
+
+<p>База, без которой не получится написать переиспользуемый код. На интервью просят написать <code>identity</code>, <code>pluck</code> с <code>K extends keyof T</code> и объяснить, почему параметр инферится из аргумента, но не из возврата. Красный флаг — лепить generics там, где они не нужны (один параметр, использованный один раз).</p>
+
+<p>Базовый generic + constraint:</p>
+
+```typescript
+// Простейший
+function identity&lt;T&gt;(x: T): T { return x; }
+
+// Constraint: T должен иметь length
+function longest&lt;T extends { length: number }&gt;(a: T, b: T): T {
+  return a.length &gt;= b.length ? a : b;
+}
+
+const s = longest('aa', 'bbb');     // string
+const arr = longest([1, 2], [1]);   // number[]
+
+```
+
+<p><code>keyof</code>-constraint — классика для безопасного доступа по ключу:</p>
+
+```typescript
+function pluck&lt;T, K extends keyof T&gt;(obj: T, keys: K[]): T[K][] {
+  return keys.map(k =&gt; obj[k]);
+}
+
+const user = { id: 'u_1', name: 'Ada', age: 36 };
+const v = pluck(user, ['id', 'name']); // (string | number)[] (точнее union)
+// pluck(user, ['unknown']); // ошибка: 'unknown' не keyof
+
+```
+
+<p>Defaults и порядок параметров. Без default иногда нужно явно указать тип:</p>
+
+```typescript
+interface ApiResponse&lt;TData = unknown, TError = Error&gt; {
+  data: TData | null;
+  error: TError | null;
+}
+
+const r1: ApiResponse&lt;{ id: string }&gt; = { data: { id: 'u_1' }, error: null };
+const r2: ApiResponse = { data: null, error: new Error('x') }; // unknown / Error
+
+// Inference: из аргументов — да, из возврата — нет
+function box&lt;T&gt;(): { value: T | undefined } { return { value: undefined }; }
+const b = box&lt;string&gt;(); // нужно явно: TS не может вывести T
+
+```
+
+<p class="summary"><strong>Итог:</strong> Generic нужен, когда тип используется в двух и более позициях и должен сохранять связь между ними.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Если параметр <code>T</code> встречается в сигнатуре только один раз — он, скорее всего, не нужен и его стоит заменить на конкретный тип/<code>unknown</code>.</aside>

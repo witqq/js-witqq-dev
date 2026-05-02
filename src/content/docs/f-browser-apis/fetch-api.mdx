@@ -1,0 +1,99 @@
+---
+title: "Fetch API"
+description: "Fetch — современный стандарт HTTP-запросов из браузера, построенный на Promises; ключевая ловушка: fetch не отклоняет Promise при HTTP-ошибк"
+---
+
+<p>Fetch — современный стандарт HTTP-запросов из браузера, построенный на Promises; ключевая ловушка: fetch <em>не</em> отклоняет Promise при HTTP-ошибках 4xx/5xx — это один из самых частых источников production-багов и проверяется на каждом собеседовании.</p>
+
+```javascript
+// Правильная обработка ошибок: проверяем res.ok
+async function apiFetch(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+    ...options,
+  });
+  if (!res.ok) {                                          // !ok = статус &gt;= 400
+    const err = new Error(`HTTP ${res.status}: ${res.statusText}`);
+    err.status = res.status;
+    try { err.body = await res.json(); } catch {}
+    throw err;
+  }
+  return res.json();
+}
+
+// POST с JSON
+await apiFetch('/api/users', {
+  method: 'POST',
+  body: JSON.stringify({ name: 'Alice', role: 'admin' }),
+});
+
+// Заголовки ответа
+const res = await fetch('/api/resource');
+console.log(res.headers.get('Content-Type'));
+console.log(res.headers.get('X-RateLimit-Remaining'));    // только если CORS-exposed
+
+```
+
+```javascript
+// AbortController: таймаут и отмена
+async function fetchWithTimeout(url, ms = 5000, options = {}) {
+  const ctrl  = new AbortController();
+  const timer = setTimeout(() =&gt; ctrl.abort(new Error('Timeout')), ms);
+  try {
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error(`Request timed out after ${ms}ms`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// React: отмена при unmount
+useEffect(() =&gt; {
+  const ctrl = new AbortController();
+  fetchWithTimeout('/api/data', 5000, { signal: ctrl.signal })
+    .then(setData)
+    .catch(e =&gt; { if (e.name !== 'AbortError') setError(e); });
+  return () =&gt; ctrl.abort();                              // cleanup при unmount/re-render
+}, []);
+
+```
+
+```javascript
+// Streaming response (ReadableStream) — например, LLM-стриминг
+async function streamText(url, onChunk) {
+  const res     = await fetch(url);
+  const reader  = res.body.getReader();
+  const decoder = new TextDecoder();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      onChunk(decoder.decode(value, { stream: true }));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// multipart/form-data (загрузка файлов)
+const form = new FormData();
+form.append('file', fileInput.files[0]);
+form.append('meta', JSON.stringify({ name: 'doc' }));
+// Content-Type: multipart/form-data + boundary выставляется браузером автоматически
+await fetch('/upload', { method: 'POST', body: form });
+
+// credentials: управление cookies cross-origin
+// 'same-origin' (default) — cookies только для same-origin запросов
+// 'include'               — всегда (нужно Access-Control-Allow-Credentials: true)
+// 'omit'                  — никогда
+fetch('https://api.other.com/data', { credentials: 'include' });
+
+```
+
+<p class="summary"><strong>Итог:</strong> Fetch: network error → reject; HTTP 4xx/5xx → resolve (res.ok === false); AbortController управляет отменой; ReadableStream — download-стриминг; upload-прогресс через Fetch недоступен — нужен XHR.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Fetch не отправляет cookies cross-origin по умолчанию — нужен <code>credentials: "include"</code>. При этом сервер обязан вернуть конкретный origin в <code>Access-Control-Allow-Origin</code>, не wildcard <code>*</code>. Также: <code>fetch</code> в Node.js (18+) — нативный, но не поддерживает HTTP/2 push и некоторые edge-случаи в redirect handling отличаются от браузера.</aside>

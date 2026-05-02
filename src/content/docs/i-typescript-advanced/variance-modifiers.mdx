@@ -1,0 +1,50 @@
+---
+title: "Variance Modifiers: in, out"
+description: "Свежая фича для подсказок компилятору и читабельности библиотек. Используют редко, но на senior-интервью могут спросить. Главное — понимать"
+---
+
+<p>Свежая фича для подсказок компилятору и читабельности библиотек. Используют редко, но на senior-интервью могут спросить. Главное — понимать сами вариантности: covariance, contravariance, invariance, bivariance. Красный флаг — путать применение к классам и к параметрам типа.</p>
+
+<p>Картинка вариантности — куда «течёт» подтипирование:</p>
+
+<pre class="ascii">  Subtype  Cat &lt;: Animal&#10;&#10;  Covariant   (out)   F&lt;Cat&gt;     &lt;:  F&lt;Animal&gt;     ───▶  same direction&#10;  Contravar.  (in)    F&lt;Animal&gt;  &lt;:  F&lt;Cat&gt;        ◀───  reversed&#10;  Invariant   (in out)  F&lt;Cat&gt;  ⟂  F&lt;Animal&gt;       ─×─  unrelated&#10;  Bivariant  (legacy)  both directions             ⇄    unsound</pre>
+
+```typescript
+// out — параметр в позиции возврата (covariant)
+interface Producer&lt;out T&gt; {
+  produce(): T;
+}
+const p1: Producer&lt;Animal&gt; = { produce: () =&gt; new Animal() };
+const p2: Producer&lt;Cat&gt;    = { produce: () =&gt; new Cat() };
+const widened: Producer&lt;Animal&gt; = p2; // ок: Cat &lt;: Animal =&gt; Producer&lt;Cat&gt; &lt;: Producer&lt;Animal&gt;
+
+class Animal { name = '' }
+class Cat extends Animal { meow() {} }
+
+```
+
+<p><code>in</code> — параметр в позиции аргумента (contravariant):</p>
+
+```typescript
+interface Consumer&lt;in T&gt; {
+  consume(x: T): void;
+}
+const c1: Consumer&lt;Animal&gt; = { consume: a =&gt; console.log(a.name) };
+const narrow: Consumer&lt;Cat&gt; = c1; // ок: Animal-consumer умеет принимать Cat
+
+```
+
+<p><code>in out</code> — invariant; используют для callback-ориентированных интерфейсов (Subject/State):</p>
+
+```typescript
+interface Cell&lt;in out T&gt; {
+  get(): T;
+  set(v: T): void;
+}
+// Cell&lt;Cat&gt; и Cell&lt;Animal&gt; не присваиваются ни в одну сторону.
+
+```
+
+<p class="summary"><strong>Итог:</strong> <code>in</code>/<code>out</code> — подсказки компилятору и валидация: TS проверит, что вариантность параметра реально такая.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Variance modifiers не меняют поведение, если настоящая вариантность шире. Это «контракт», а не «костыль»: если поставишь <code>out</code>, а параметр используется и на входе — будет ошибка.</aside>

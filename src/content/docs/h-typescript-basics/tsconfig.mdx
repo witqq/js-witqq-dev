@@ -1,0 +1,49 @@
+---
+title: "tsconfig.json — важные опции"
+description: "Без понимания tsconfig легко получить «у меня типы есть, у тебя — нет». На интервью спросят про strict , noUncheckedIndexedAccess , exactOpt"
+---
+
+<p>Без понимания tsconfig легко получить «у меня типы есть, у тебя — нет». На интервью спросят про <code>strict</code>, <code>noUncheckedIndexedAccess</code>, <code>exactOptionalPropertyTypes</code> и <code>moduleResolution</code>. Красный флаг — путать <code>module</code> с <code>moduleResolution</code> или не знать, что <code>strict</code> — это набор флагов.</p>
+
+<p>Минимально-разумный современный набор:</p>
+
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",      // 'node16' | 'nodenext' | 'bundler'
+    "strict": true,                     // включает 8 флагов сразу
+    "noUncheckedIndexedAccess": true,   // arr[i] становится T | undefined
+    "exactOptionalPropertyTypes": true, // { x?: T } != { x?: T | undefined }
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,            // совместимость с esbuild/SWC
+    "verbatimModuleSyntax": true,       // строгий import type
+    "skipLibCheck": true
+  }
+}
+
+```
+
+<p>Что меняют ключевые флаги:</p>
+
+```typescript
+// noUncheckedIndexedAccess
+const xs: number[] = [1, 2, 3];
+const a = xs[10];      // number | undefined (а не number)
+const k = ({} as Record&lt;string, number&gt;).any; // number | undefined
+
+// exactOptionalPropertyTypes
+type U = { name?: string };
+const u1: U = {};                 // ок
+// const u2: U = { name: undefined }; // ошибка с этим флагом
+
+```
+
+<p>strict — это включение: <code>noImplicitAny</code>, <code>strictNullChecks</code>, <code>strictFunctionTypes</code>, <code>strictBindCallApply</code>, <code>strictPropertyInitialization</code>, <code>noImplicitThis</code>, <code>useUnknownInCatchVariables</code>, <code>alwaysStrict</code>.</p>
+
+<p class="summary"><strong>Итог:</strong> <code>strict</code> + <code>noUncheckedIndexedAccess</code> + <code>exactOptionalPropertyTypes</code> + правильный <code>moduleResolution</code> — must в новом проекте.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>module: 'NodeNext'</code> требует расширений в импортах (<code>./util.js</code>) даже из <code>.ts</code>. Это самая частая ловушка.</aside>

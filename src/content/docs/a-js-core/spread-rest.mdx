@@ -1,0 +1,51 @@
+---
+title: "Spread / Rest"
+description: "В одной фразе: ... в позиции значения — это spread (разворачивает iterable), в позиции параметра/остатка — это rest (собирает в Array). Ключ"
+---
+
+<p>В одной фразе: <code>...</code> в позиции значения — это spread (разворачивает iterable), в позиции параметра/остатка — это rest (собирает в Array). Ключевой собеседовательный вопрос: почему spread объектов — shallow copy, и чем он отличается от глубокого клонирования.</p>
+
+```javascript
+// Spread объектов: shallow copy — вложенные объекты не копируются
+const original = { a: 1, nested: { b: 2 } };
+const clone = { ...original, c: 3 };      // { a:1, nested:{b:2}, c:3 }
+
+clone.a = 99;             // не затрагивает original
+clone.nested.b = 99;      // МУТИРУЕТ original.nested!
+console.log(original.nested.b); // 99 — shallow copy!
+
+// Последнее свойство побеждает при конфликте:
+const merged = { ...{ x: 1, y: 1 }, ...{ x: 2 } }; // { x:2, y:1 }
+```
+
+```javascript
+// Rest параметры: заменяют arguments, работают со стрелками
+function log(level, ...messages) {   // messages — настоящий Array
+    messages.forEach(m =&gt; console.log(`[${level}] ${m}`));
+}
+log('INFO', 'start', 'ready', 'done'); // три строки в лог
+
+// arguments — псевдомассив, только в обычных функциях
+// rest — полноценный Array, всегда последний параметр
+const sum = (...nums) =&gt; nums.reduce((a, b) =&gt; a + b, 0);
+sum(1, 2, 3, 4); // 10
+```
+
+```javascript
+// Spread с iterable: Set, Map, String, generators
+const unique  = [...new Set([1, 1, 2, 3, 2])]; // [1, 2, 3]
+const chars   = [..."hello"];                   // ['h','e','l','l','o']
+
+// Spread вместо apply:
+const nums = [3, 1, 4, 1, 5];
+Math.max(...nums);   // 5 — вместо Math.max.apply(null, nums)
+
+// Глубокое клонирование: spread НЕ подходит
+// Правильные способы:
+const deep1 = structuredClone(original); // ES2022, обрабатывает циклические ссылки
+const deep2 = JSON.parse(JSON.stringify(original)); // только JSON-safe данные
+```
+
+<p class="summary"><strong>Итог:</strong> Spread создаёт поверхностную копию: примитивные свойства дублируются, ссылки — нет. Rest-параметры всегда последние, возвращают настоящий Array.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Spread объекта не копирует прототип и non-enumerable свойства. <code>&#123; ...instance &#125;</code> теряет методы класса — они живут на prototype, а не как own properties экземпляра.</aside>

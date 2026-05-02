@@ -1,0 +1,62 @@
+---
+title: "Promise.all / allSettled / race / any"
+description: "Четыре статических комбинатора Promise покрывают все стратегии параллельного ожидания: fail-fast ( all , race ), no-fail ( allSettled ) и fi"
+---
+
+<p>Четыре статических комбинатора Promise покрывают все стратегии параллельного ожидания: fail-fast (<code>all</code>, <code>race</code>), no-fail (<code>allSettled</code>) и first-success (<code>any</code>) — на собесе нужно знать семантику каждого и edge cases с пустыми массивами.</p>
+
+```javascript
+// Promise.all — fail-fast: первый reject → reject всего
+const [user, posts] = await Promise.all([
+  fetchUser(1),   // ~100ms
+  fetchPosts(1),  // ~200ms
+]); // завершится через ~200ms (наибольшее)
+
+// Если fetchUser бросает — fetchPosts уже "летит", но результат теряется
+// Безопасный вариант: обернуть каждый в .catch
+const results = await Promise.all(
+  ids.map(id =&gt; fetchUser(id).catch(e =&gt; ({ error: e.message, id })))
+);
+```
+
+```javascript
+// Promise.allSettled — ждёт ВСЕ, никогда не reject
+const results = await Promise.allSettled([
+  Promise.resolve(1),
+  Promise.reject('err'),
+  Promise.resolve(3),
+]);
+// [
+//   { status: 'fulfilled', value: 1 },
+//   { status: 'rejected',  reason: 'err' },
+//   { status: 'fulfilled', value: 3 },
+// ]
+const ok     = results.filter(r =&gt; r.status === 'fulfilled').map(r =&gt; r.value);
+const failed = results.filter(r =&gt; r.status === 'rejected').map(r =&gt; r.reason);
+```
+
+```javascript
+// Promise.race — первый settled (fulfilled ИЛИ rejected)
+const timeout = ms =&gt; new Promise((_, r) =&gt;
+  setTimeout(() =&gt; r(new Error(`timeout ${ms}ms`)), ms));
+
+const result = await Promise.race([
+  fetch('/api/data'),
+  timeout(3000),
+]).catch(e =&gt; { throw new Error('Request timed out: ' + e.message); });
+
+// Promise.any — первый FULFILLED; все reject → AggregateError
+try {
+  const fastest = await Promise.any([
+    fetch('https://cdn1.example.com/data'),
+    fetch('https://cdn2.example.com/data'),
+    fetch('https://cdn3.example.com/data'),
+  ]);
+} catch (e) {
+  if (e instanceof AggregateError) console.log('All CDNs failed:', e.errors);
+}
+```
+
+<p class="summary"><strong>Итог:</strong> Выбор комбинатора определяется стратегией отказа: <code>all</code> — "все или ничего"; <code>allSettled</code> — "дождаться всех невзирая на ошибки"; <code>race</code> — "первый финишировавший"; <code>any</code> — "первый успешный".</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>Promise.all([])</code> немедленно resolves с <code>[]</code>; <code>Promise.race([])</code> — навсегда pending (never settles); <code>Promise.any([])</code> — немедленно rejects с <code>AggregateError</code>. Пустые массивы — классическая ловушка на собесе.</aside>

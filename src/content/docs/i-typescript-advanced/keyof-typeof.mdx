@@ -1,0 +1,42 @@
+---
+title: "keyof / typeof"
+description: "Тройка операторов уровня типов. keyof T — union ключей, typeof v — тип значения, T[K] — индексный доступ. На интервью просят написать type-s"
+---
+
+<p>Тройка операторов уровня типов. <code>keyof T</code> — union ключей, <code>typeof v</code> — тип значения, <code>T[K]</code> — индексный доступ. На интервью просят написать type-safe <code>get(obj, key)</code> и получить тип из runtime-объекта (например, из <code>as const</code> словаря).</p>
+
+<p>Связка из трёх:</p>
+
+```typescript
+const ROUTES = {
+  home:  '/',
+  about: '/about',
+  user:  '/u/:id',
+} as const;
+
+// 1) typeof — тип значения
+type Routes = typeof ROUTES;
+// 2) keyof — union ключей
+type Key = keyof Routes;        // 'home' | 'about' | 'user'
+// 3) indexed access — тип значения по ключу
+type HomePath = Routes['home']; // '/'
+
+function go&lt;K extends Key&gt;(k: K): Routes[K] { return ROUTES[k]; }
+const a = go('home');           // '/'  (literal)
+
+```
+
+<p><code>keyof</code> у индексных типов даёт <code>string</code>/<code>number</code>:</p>
+
+```typescript
+type Dict = { [k: string]: number };
+type K1 = keyof Dict;           // string | number  (number потому что 'a'-&gt;'a'== 'a' ключ)
+
+type Arr = number[];
+type K2 = keyof Arr;            // number | 'length' | 'push' | ...
+
+```
+
+<p class="summary"><strong>Итог:</strong> <code>keyof typeof obj</code> + indexed access = «вытащить тип из существующего рантайм-значения».</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>keyof</code> от <code>&#123; [k: string]: V &#125;</code> — это <code>string | number</code>, а не <code>string</code>. Это часто ломает <code>K extends keyof T</code>-функции при работе со словарями.</aside>

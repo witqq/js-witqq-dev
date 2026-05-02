@@ -1,0 +1,50 @@
+---
+title: "Type Assertions: as / angle / satisfies / !"
+description: "Тройка операторов с разной семантикой. as — «верь мне, компилятор» (двусторонне, опасно). satisfies — проверка соответствия без widening, со"
+---
+
+<p>Тройка операторов с разной семантикой. <code>as</code> — «верь мне, компилятор» (двусторонне, опасно). <code>satisfies</code> — проверка соответствия без widening, сохраняет литеральные типы. <code>!</code> (non-null assertion) — снимает <code>null/undefined</code>. На интервью просят пример, где <code>as</code> ломает, а <code>satisfies</code> спасает.</p>
+
+<p><code>as</code> — двойное приведение, опасно:</p>
+
+```typescript
+const el = document.getElementById('app') as HTMLDivElement;
+// если на странице это &lt;span&gt;, то .style.flexDirection упадёт в runtime
+
+// as const — особый случай: фиксирует литералы и readonly
+const tuple = [1, 'x'] as const; // readonly [1, 'x']
+
+```
+
+<p><code>satisfies</code> сохраняет узкие типы, при этом проверяет соответствие контракту:</p>
+
+```typescript
+type Colors = Record&lt;string, `#${string}`&gt;;
+
+// Без satisfies: тип расширяется до Record&lt;string, `#${string}`&gt;,
+// и autocomplete по ключам теряется
+const palette1: Colors = { red: '#ff0000', green: '#00ff00' };
+// palette1.red.toUpperCase(); // ок, но palette1.blue — ошибки нет (string index)
+
+// С satisfies: точные ключи + проверка значений
+const palette2 = {
+  red:   '#ff0000',
+  green: '#00ff00',
+} satisfies Colors;
+palette2.red.toUpperCase(); // ок
+// palette2.blue;            // ошибка: нет такого ключа
+
+```
+
+<p><code>!</code> только когда инвариант реально гарантирован, иначе предпочитай явный narrowing:</p>
+
+```typescript
+const m = new Map&lt;string, number&gt;();
+m.set('a', 1);
+const v = m.get('a')!; // обещаем, что есть; иначе runtime undefined
+
+```
+
+<p class="summary"><strong>Итог:</strong> <code>satisfies</code> — для литералов и точных типов; <code>as</code> — крайняя мера; <code>!</code> — только при гарантированном инварианте.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>as unknown as T</code> — code smell, который TS даже разрешает в обход обычного <code>as</code>. Если приходится писать — у тебя дыра в типах, а не в TS.</aside>

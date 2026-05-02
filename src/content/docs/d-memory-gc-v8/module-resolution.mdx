@@ -1,0 +1,70 @@
+---
+title: "Module Resolution"
+description: "Алгоритм разрешения модулей в Node.js, TypeScript и bundler-ах различается принципиально; путаница с полями exports , main , module , расшир"
+---
+
+<p>Алгоритм разрешения модулей в Node.js, TypeScript и bundler-ах различается принципиально; путаница с полями <code>exports</code>, <code>main</code>, <code>module</code>, расширениями файлов и conditions — источник 80% проблем при публикации npm-пакетов.</p>
+
+```javascript
+// Node.js ESM resolution (строгий):
+// 1. Bare specifier: 'lodash'     → node_modules + "exports" field
+// 2. Relative path: './utils.js'  → расширение ОБЯЗАТЕЛЬНО!
+// 3. Absolute URL:  'file:///…'
+
+// Node.js CJS resolution (мягкий):
+// 1. require('lodash')   → node_modules/lodash/package.json → "main"
+// 2. require('./utils')  → utils.js → utils/index.js → utils.json
+//    (автоматически добавляет .js / /index.js — в ESM этого нет!)
+
+// TypeScript добавляет свои правила:
+// "moduleResolution": "bundler" | "node16" | "nodenext" | "classic"
+// В node16/nodenext: .ts файл импортируется через .js расширение!
+// import { fn } from './utils.js'; // ← .js, не .ts — это правильно
+```
+
+```javascript
+// package.json "exports" field: приоритет над "main"
+// {
+//   "main":   "./dist/index.cjs",        // legacy, если нет exports
+//   "module": "./dist/index.esm.js",     // НЕ стандарт Node.js, только bundler hint
+//   "exports": {
+//     ".": {
+//       "import":  "./dist/index.mjs",   // ESM
+//       "require": "./dist/index.cjs",   // CJS
+//       "types":   "./dist/index.d.ts"   // TypeScript
+//     },
+//     "./utils": {
+//       "import":  "./dist/utils.mjs",
+//       "require": "./dist/utils.cjs"
+//     }
+//   }
+// }
+// Если "exports" определён → ТОЛЬКО перечисленные пути доступны
+// import 'lib/src/internal' → ERR_PACKAGE_PATH_NOT_EXPORTED (капсуляция!)
+```
+
+```javascript
+// Conditions: Node.js и bundler применяют разные наборы
+// Node.js встроенные: "import", "require", "node", "default"
+// Пользовательские: node --conditions=production app.js
+
+// Webpack: conditionNames: ['browser', 'import', 'module', 'default']
+// Vite:    conditionNames: ['browser', 'module', 'import', 'default']
+
+// Subpath patterns (Node 16+):
+// "exports": {
+//   "./features/*": {
+//     "import":  "./dist/features/*.mjs",
+//     "require": "./dist/features/*.cjs"
+//   }
+// }
+// import 'my-lib/features/auth' → ./dist/features/auth.mjs
+
+// "imports" (self-referencing внутри пакета):
+// "imports": { "#utils": "./src/utils.mjs" }
+// → import '#utils' внутри пакета (не экспортируется наружу)
+```
+
+<p class="summary"><strong>Итог:</strong> Module resolution — многоуровневый алгоритм, зависящий от типа модуля (CJS/ESM), среды (Node/bundler) и конфигурации <code>exports</code>; правильная настройка <code>exports</code> обязательна для dual-package публикации.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: поле <code>"module"</code> в package.json — соглашение bundler-ов, Node.js его игнорирует. При <code>"type": "module"</code> в package.json все <code>.js</code> файлы трактуются как ESM — это ломает CJS код в пакете и все <code>require()</code> вызовы.</aside>

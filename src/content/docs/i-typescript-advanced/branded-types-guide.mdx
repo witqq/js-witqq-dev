@@ -1,0 +1,48 @@
+---
+title: "Branded / Opaque types (advanced pattern)"
+description: "Способ запретить смешивать «строки разных смыслов» (UserId vs OrderId, Email vs RawString). На интервью просят написать UserId -бренд и вали"
+---
+
+<p>Способ запретить смешивать «строки разных смыслов» (UserId vs OrderId, Email vs RawString). На интервью просят написать <code>UserId</code>-бренд и валидатор. Красный флаг — использовать обычный <code>type UserId = string</code> и удивляться, что любая строка туда лезет.</p>
+
+<p>Базовый бренд через intersection с фантомным полем:</p>
+
+```typescript
+declare const brand: unique symbol;
+type Brand&lt;T, B extends string&gt; = T &amp; { readonly [brand]: B };
+
+type UserId  = Brand&lt;string, 'UserId'&gt;;
+type OrderId = Brand&lt;string, 'OrderId'&gt;;
+
+function asUserId(s: string): UserId {
+  if (!/^u_[a-z0-9]+$/.test(s)) throw new Error('bad UserId');
+  return s as UserId;
+}
+
+const uid: UserId = asUserId('u_abc');
+const oid: OrderId = 'o_1' as OrderId;
+// const x: UserId = oid; // ошибка: разные бренды
+
+```
+
+<p>Шаблон smart constructor + branded result:</p>
+
+```typescript
+type Email = Brand&lt;string, 'Email'&gt;;
+
+function parseEmail(s: string): Email | null {
+  return /.+@.+\..+/.test(s) ? (s as Email) : null;
+}
+
+function send(to: Email) { /* ... */ }
+
+const raw = 'a@b.com';
+// send(raw); // ошибка: string не Email
+const e = parseEmail(raw);
+if (e) send(e);
+
+```
+
+<p class="summary"><strong>Итог:</strong> Branded types дают nominal-семантику без runtime-затрат: пара intersection + smart constructor.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>as UserId</code> компилятор разрешит из любой строки — поэтому бренд должен ставиться только внутри валидирующей функции. Иначе бренд бесполезен.</aside>

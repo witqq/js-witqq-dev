@@ -1,0 +1,72 @@
+---
+title: "V8 Overview"
+description: "V8 — JIT-компилятор с многоуровневым пайплайном (Ignition → Sparkplug → Maglev → TurboFan); понимание пути от исходника до машинного кода об"
+---
+
+<p>V8 — JIT-компилятор с многоуровневым пайплайном (Ignition → Sparkplug → Maglev → TurboFan); понимание пути от исходника до машинного кода объясняет, почему "горячий" код работает быстрее и как его непреднамеренно деоптимизировать.</p>
+
+```javascript
+// V8 pipeline: Parsing → AST → Bytecode → JIT
+
+// 1. Parser (lazy/eager): source → AST
+//    - Lazy parsing: тела функций парсятся при первом вызове
+//    - Eager parsing: IIFE, eval, export default function
+
+// 2. Ignition (interpreter): AST → bytecode
+//    - Собирает type feedback (IC профиль)
+
+// 3. Sparkplug: baseline JIT без оптимизаций (~x2 vs Ignition)
+
+// 4. Maglev (V8 v12+): mid-tier JIT, speculative optimizations
+
+// 5. TurboFan: полная оптимизация для "горячих" функций
+//    - Escape analysis, inlining, loop unrolling
+//    - Требует стабильных типов (monomorphic IC)
+
+// Lazy parsing пример: скобки вынуждают eager parse
+(function eager() { /* парсится при загрузке */ });
+function lazy() { /* парсится при первом вызове */ }
+```
+
+```javascript
+// Deoptimization триггеры
+function add(a, b) { return a + b; }
+
+// TurboFan компилирует под int32 после прогрева
+for (let i = 0; i &lt; 100_000; i++) add(1, 2);
+
+// Смена типа → deopt, функция "падает" обратно в Ignition
+add('hello', 'world'); // deopt!
+
+// V8 помечает как "megamorphic" при частых deopt-ах
+// → больше не пытается оптимизировать TurboFan-ом
+
+// Другие триггеры deopt:
+// - typeof x === 'undefined' (не всегда, зависит от версии)
+// - arguments object (escaped) — мешает escape analysis
+// - Функции с try/catch (исторически, в V8 9+ частично исправлено)
+```
+
+```javascript
+// Диагностика с --allow-natives-syntax (Node.js dev/test only)
+// node --allow-natives-syntax script.js
+
+function hot(x) { return x * 2; }
+for (let i = 0; i &lt; 1e5; i++) hot(i); // прогрев
+
+// %GetOptimizationStatus(hot):
+// 2   = not optimized
+// 65  = optimized (Maglev)
+// 1   = optimized (TurboFan)
+// 128 = turbofan compiled, embedded
+
+// node --trace-opt --trace-deopt script.js
+// → показывает когда TurboFan оптимизирует/деоптимизирует
+
+// node --print-bytecode --print-opt-code script.js
+// → показывает bytecode Ignition и машинный код TurboFan
+```
+
+<p class="summary"><strong>Итог:</strong> V8 использует многоуровневый JIT: Ignition собирает type feedback, TurboFan генерирует оптимизированный машинный код для горячих функций с мономорфными типами; деоптимизация откатывает функцию к интерпретатору.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>arguments</code> object (не rest params), <code>eval</code> и <code>with</code> предотвращают escape analysis и inlining в TurboFan. Используйте rest parameters (<code>...args</code>) вместо <code>arguments</code> — это semantically equivalent, но оптимизируется.</aside>

@@ -1,0 +1,86 @@
+---
+title: "Narrowing & Type Guards"
+description: "Сужение типов — ежедневный инструмент. На интервью гоняют по всем разновидностям guards: typeof , instanceof , in , equality, custom x is T"
+---
+
+<p>Сужение типов — ежедневный инструмент. На интервью гоняют по всем разновидностям guards: <code>typeof</code>, <code>instanceof</code>, <code>in</code>, equality, custom <code>x is T</code>, <code>asserts</code>. Красный флаг — не знать, что <code>typeof null === 'object'</code> и что <code>Array.isArray</code> — встроенный type guard.</p>
+
+<p>Поток сужения для союза:</p>
+
+<pre class="ascii">  value: string | number | Date | null&#10;          │&#10;          ▼&#10;   value === null ? ──── yes ──▶ null&#10;          │ no&#10;          ▼&#10;   typeof value === 'string' ? ──▶ string  (.toUpperCase())&#10;          │ no&#10;          ▼&#10;   typeof value === 'number' ? ──▶ number  (.toFixed())&#10;          │ no&#10;          ▼&#10;   value instanceof Date ?      ──▶ Date    (.getTime())&#10;          │ no&#10;          ▼&#10;         never (exhaustive)</pre>
+
+```typescript
+type Animal = { kind: 'cat'; meow(): void } | { kind: 'dog'; bark(): void };
+
+function speak(a: Animal) {
+  if ('meow' in a) a.meow(); // narrowing через in
+  else a.bark();
+}
+
+// custom type guard
+function isString(x: unknown): x is string {
+  return typeof x === 'string';
+}
+
+// asserts: бросает или гарантирует тип после вызова
+function assert(cond: unknown, msg = 'assert'): asserts cond {
+  if (!cond) throw new Error(msg);
+}
+
+function head&lt;T&gt;(xs: T[]): T {
+  assert(xs.length &gt; 0, 'empty');
+  return xs[0]; // T, без undefined
+}
+
+```
+
+<p>Discriminated union сужается по литеральному дискриминатору — самый надёжный способ:</p>
+
+```typescript
+type Result =
+  | { ok: true;  value: number }
+  | { ok: false; error: string };
+
+function unwrap(r: Result): number {
+  if (r.ok) return r.value;       // здесь Result сужен до { ok: true; value: number }
+  throw new Error(r.error);
+}
+
+```
+
+<p>Ловушки сужения: narrowing не сохраняется через async-замыкания для изменяемых переменных, <code>instanceof</code> не работает с интерфейсами (только с классами), а user-defined predicate <code>x is T</code> — TS слепо доверяет реализации.</p>
+
+```typescript
+// Ловушка: narrowing не работает через замыкание с mutable variable
+let value: string | null = Math.random() &gt; 0.5 ? "hello" : null;
+
+if (value !== null) {
+  // value: string здесь ✅
+  setTimeout(() =&gt; {
+    // value может быть изменён снаружи — TS 4.4+ пытается сохранить narrowing,
+    // но только для const-захваченных переменных
+    console.log(value?.toUpperCase()); // безопаснее с ?.
+  }, 0);
+}
+
+// Правильный паттерн: захватить суженную копию
+function safeAsync(x: string | null) {
+  if (x === null) return;
+  const safe = x; // const — narrowing сохраняется
+  setTimeout(() =&gt; console.log(safe.toUpperCase()), 0); // ✅
+}
+
+// instanceof не работает с интерфейсами
+interface Printable { print(): void }
+// if (x instanceof Printable) { } // ❌ компиляция: Printable — только тип
+
+// User predicate — TS доверяет без проверки реализации
+function isBigInt(x: unknown): x is bigint {
+  return typeof x === "number"; // ОШИБКА в реализации, но TS не замечает!
+}
+
+```
+
+<p class="summary"><strong>Итог:</strong> Используй пять основных guards + custom <code>x is T</code> и <code>asserts</code>. Дискриминатор — самый надёжный способ.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>typeof null === 'object'</code> — сначала проверяй <code>x !== null</code>. И помни: <code>Array.isArray(x)</code> сужает до <code>any[]</code>, а не до элементов твоего union.</aside>

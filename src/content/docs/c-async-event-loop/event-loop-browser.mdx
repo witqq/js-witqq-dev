@@ -1,0 +1,70 @@
+---
+title: "Browser Event Loop & Rendering"
+description: "Браузерный event loop отличается от Node.js наличием rendering pipeline между итерациями (style → layout → paint → composite), и понимание м"
+---
+
+<p>Браузерный event loop отличается от Node.js наличием <em>rendering pipeline</em> между итерациями (style → layout → paint → composite), и понимание момента рендера критично для оптимизации анимаций и диагностики Layout Thrashing.</p>
+
+<pre class="ascii">&#10;Browser Event Loop — одна итерация&#10;┌────────────────────────────────────────────────────────┐&#10;│                                                        │&#10;│  [Macrotask Queue] → взять ОДИН task                   │&#10;│   setTimeout, setInterval, I/O, click/keydown,         │&#10;│   MessageChannel, script parse                         │&#10;│        │                                               │&#10;│        ▼                                               │&#10;│  ┌───────────────┐                                     │&#10;│  │  Call Stack   │  выполнить task                     │&#10;│  └───────┬───────┘                                     │&#10;│          │                                             │&#10;│          ▼                                             │&#10;│  [Microtask Queue] → дренировать ВСЕ                   │&#10;│   Promise .then / .catch / .finally                    │&#10;│   queueMicrotask, MutationObserver                     │&#10;│   (добавленные в процессе тоже обрабатываются)         │&#10;│          │                                             │&#10;│          ▼                                             │&#10;│  Rendering Pipeline (если браузер решил обновить)      │&#10;│  ┌──────────────────────────────────────────────┐      │&#10;│  │ requestAnimationFrame callbacks              │      │&#10;│  │       ↓                                      │      │&#10;│  │ Style recalculation                          │      │&#10;│  │       ↓                                      │      │&#10;│  │ Layout (reflow)                              │      │&#10;│  │       ↓                                      │      │&#10;│  │ Paint → Composite (GPU layers)               │      │&#10;│  └──────────────────────────────────────────────┘      │&#10;│          │                                             │&#10;│  [requestIdleCallback] (если осталось время)           │&#10;│          │                                             │&#10;│          └──────────→ следующая итерация               │&#10;└────────────────────────────────────────────────────────┘&#10;</pre>
+
+```javascript
+// rAF vs setTimeout для анимаций
+let pos = 0;
+
+// BAD: setTimeout не синхронизирован с refresh rate (60/120Hz)
+function animateBad() {
+  pos += 1;
+  el.style.left = pos + 'px';
+  setTimeout(animateBad, 16); // ~60fps, но может пропускать кадры
+}
+
+// GOOD: rAF вызывается точно перед каждым frame
+function animateGood(timestamp) {
+  pos += 1;
+  el.style.left = pos + 'px';
+  requestAnimationFrame(animateGood);
+}
+requestAnimationFrame(animateGood);
+
+// rAF автоматически паузится во вкладках не в фокусе — экономит батарею
+```
+
+```javascript
+// Layout Thrashing: чередование read/write → forced reflow каждый раз
+
+// BAD: 100 reflow-ов
+for (let i = 0; i &lt; 100; i++) {
+  el[i].style.width = el[i].offsetWidth + 1 + 'px'; // read → write → reflow
+}
+
+// GOOD: батчинг — сначала все reads, потом все writes в rAF
+const widths = [];
+for (let i = 0; i &lt; 100; i++) widths.push(el[i].offsetWidth); // все reads
+requestAnimationFrame(() =&gt; {
+  for (let i = 0; i &lt; 100; i++) el[i].style.width = widths[i] + 1 + 'px';
+}); // один reflow в конце кадра
+```
+
+```javascript
+// Long Task блокирует rendering: разбить на chunks через setTimeout
+function chunkedWork(items, onDone) {
+  const CHUNK = 50;
+  let i = 0;
+  function process() {
+    const end = Math.min(i + CHUNK, items.length);
+    while (i &lt; end) doWork(items[i++]);
+    if (i &lt; items.length) {
+      setTimeout(process, 0); // yield → браузер может перерисовать
+    } else {
+      onDone();
+    }
+  }
+  process();
+}
+// Или scheduler.postTask() (Chrome 94+) с приоритетами
+// scheduler.postTask(fn, { priority: 'background' })
+```
+
+<p class="summary"><strong>Итог:</strong> Рендер происходит между итерациями event loop — после дренирования microtask queue и только если браузер решил обновить экран; <code>requestAnimationFrame</code> — единственный надёжный hook перед paint.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>requestAnimationFrame</code> выполняется как часть rendering step, а не как macrotask или microtask. Чтение layout-свойств (<code>offsetWidth</code>) внутри rAF <em>после записи стилей</em> в том же кадре вызывает forced reflow даже в rAF.</aside>

@@ -1,0 +1,89 @@
+---
+title: "XMLHttpRequest (legacy)"
+description: "XHR — оригинальный AJAX API (IE5, 1999), предшественник Fetch; знание его API критично при работе со старыми кодовыми базами и при необходим"
+---
+
+<p>XHR — оригинальный AJAX API (IE5, 1999), предшественник Fetch; знание его API критично при работе со старыми кодовыми базами и при необходимости upload-прогресса, которого до сих пор нет в Fetch; спрашивают для понимания исторического контекста и при разборе поведения <code>withCredentials</code>.</p>
+
+```javascript
+// Базовый XHR, завёрнутый в Promise
+function xhrFetch(url, options = {}) {
+  return new Promise((resolve, reject) =&gt; {
+    const xhr = new XMLHttpRequest();
+    xhr.open(options.method ?? 'GET', url, true);         // true = async
+
+    Object.entries(options.headers ?? {}).forEach(
+      ([k, v]) =&gt; xhr.setRequestHeader(k, v)
+    );
+
+    xhr.responseType = 'json';                            // автоматический JSON-парсинг
+    xhr.timeout      = options.timeout ?? 10_000;
+
+    xhr.onload    = () =&gt; xhr.status &gt;= 200 &amp;&amp; xhr.status &lt; 300
+      ? resolve(xhr.response)
+      : reject(new Error(`HTTP ${xhr.status}: ${xhr.statusText}`));
+    xhr.onerror   = () =&gt; reject(new Error('Network error'));
+    xhr.ontimeout = () =&gt; reject(new Error('Timeout'));
+    xhr.onabort   = () =&gt; reject(new Error('Aborted'));
+
+    xhr.send(options.body ?? null);
+    options.xhrRef?.(xhr);                                // опциональный доступ к инстансу
+  });
+}
+
+```
+
+```javascript
+// Upload с прогрессом — единственное реальное преимущество XHR перед Fetch
+function uploadWithProgress(url, file, { onProgress, onDone, onError } = {}) {
+  const xhr  = new XMLHttpRequest();
+  const form = new FormData();
+  form.append('file', file);
+
+  xhr.open('POST', url);
+  xhr.withCredentials = true;                             // аналог credentials:'include'
+
+  xhr.upload.addEventListener('progress', e =&gt; {
+    if (e.lengthComputable) onProgress?.(Math.round(e.loaded / e.total * 100));
+  });
+  xhr.upload.addEventListener('error', () =&gt; onError?.(new Error('Upload failed')));
+
+  xhr.onload = () =&gt; onDone?.(JSON.parse(xhr.responseText));
+  xhr.onerror = () =&gt; onError?.(new Error('Network error'));
+
+  xhr.send(form);
+  return () =&gt; xhr.abort();                               // возвращаем функцию отмены
+}
+
+// Использование
+const cancel = uploadWithProgress('/upload', file, {
+  onProgress: pct =&gt; setProgress(pct),
+  onDone:     data =&gt; console.log('done', data),
+});
+// cancel() — прервать загрузку
+
+```
+
+```javascript
+// XHR vs Fetch: таблица сравнения
+//
+// Feature                 XHR                       Fetch
+// ─────────────────────   ─────────────────────     ──────────────────────
+// API style               Event callbacks           Promise-based
+// Upload progress         ✓  xhr.upload.onprogress  ✗ (нет)
+// Download streaming      частично (onprogress)     ✓ ReadableStream
+// Abort                   xhr.abort()               AbortController
+// Intercepted by SW       ✗                         ✓
+// Response types          text/json/blob/arraybuf   Stream / blob / json
+// Node.js (native)        ✗                         ✓ (18+)
+// HTTP/2 aware            ✗                         ✓
+//
+// Sync XHR (третий аргумент false) — устарел, блокирует main thread,
+// запрещён в Service Workers, генерирует предупреждение в DevTools:
+// xhr.open('GET', url, false);  // НИКОГДА не использовать в production
+
+```
+
+<p class="summary"><strong>Итог:</strong> XHR актуален только для upload-прогресса и поддержки legacy-кода; в новом коде используйте Fetch + AbortController.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>xhr.responseType = "json"</code> не работает в IE11 в некоторых случаях — нужен <code>JSON.parse(xhr.responseText)</code>. Synchronous XHR в main thread вызывает предупреждение в Chrome и заблокирован в Service Workers. <code>xhr.withCredentials</code> игнорируется для same-origin запросов.</aside>

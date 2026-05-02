@@ -1,0 +1,56 @@
+---
+title: "Hidden Classes"
+description: "Hidden classes (внутри V8 называются Maps) позволяют обращаться к свойствам объектов со скоростью полей C++-структур; нарушение формы объект"
+---
+
+<p>Hidden classes (внутри V8 называются Maps) позволяют обращаться к свойствам объектов со скоростью полей C++-структур; нарушение формы объекта создаёт новую цепочку Map и переводит Inline Cache в polymorphic/megamorphic режим.</p>
+
+<pre class="ascii">&#10;Hidden Class (Map) Transition Tree&#10;&#10;  new Point()      .x = 1        .y = 2&#10;  Map0 (empty) ──────→ Map1&#123;x&#125; ──────→ Map2&#123;x,y&#125;&#10;                                         ↑&#10;  все new Point(x,y) используют Map2 ───┘&#10;&#10;  НАРУШЕНИЕ: другой порядок свойств → другое дерево:&#10;  obj.y = 1; obj.x = 2;&#10;  Map0 → Map3&#123;y&#125; → Map4&#123;y,x&#125;  ← другая цепочка!&#10;&#10;  obj2 (Map2) и obj3 (Map4) → IC видит 2 формы → polymorphic&#10;&#10;  УДАЛЕНИЕ свойства:&#10;  delete obj.x  ─────────→  "dictionary mode" (slow properties)&#10;                             HashMap вместо fixed offsets&#10;                             все IC для этого объекта → megamorphic&#10;</pre>
+
+```javascript
+// Monomorphic shape — оптимально: одна Map для всех экземпляров
+class Point {
+  constructor(x, y) {
+    this.x = x; // всегда одинаковый порядок
+    this.y = y; // → одна Hidden Class для всех Point
+  }
+}
+const points = Array.from({ length: 1e6 }, (_, i) =&gt; new Point(i, i));
+// V8 использует одну Map → fast fixed-offset property access
+
+// Polymorphic / Megamorphic — IC cache miss
+function makeObj(hasZ) {
+  const o = { x: 1, y: 2 };
+  if (hasZ) o.z = 3; // разные формы → Map2 и Map3
+  return o;
+}
+function sumXY(o) {
+  return o.x + o.y; // IC: monomorphic → bimorphic → megamorphic
+}
+```
+
+```javascript
+// Практические правила для Hidden Class-friendly кода
+
+// 1. Инициализировать ВСЕ свойства в constructor (даже null/undefined)
+class Node {
+  constructor(value) {
+    this.value = value;
+    this.next  = null; // объявить сразу — не добавлять позже
+    this.prev  = null; // одна Map для всех Node
+  }
+}
+
+// 2. delete → dictionary mode; используйте = undefined вместо
+const obj = { x: 1, y: 2, z: 3 };
+// obj.z = undefined; // Hidden Class не меняется ← GOOD
+// delete obj.z;      // переход в slow mode ← BAD
+
+// 3. Object literal с одинаковой структурой → одна Map
+const makePoint = (x, y) =&gt; ({ x, y }); // всегда Map{x,y}
+// vs ({ ...data }) — форма зависит от содержимого data
+```
+
+<p class="summary"><strong>Итог:</strong> Hidden classes — внутренний механизм V8 для O(1) доступа к свойствам; единственная форма объекта (monomorphic) критична для производительности hot paths; поддержание единого порядка инициализации свойств — обязательное правило.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>delete obj.prop</code> переводит объект в "dictionary mode" (slow properties) и деоптимизирует все функции, которые уже скомпилированы для работы с его Map. Присваивание <code>undefined</code> — семантически почти эквивалентно, но Hidden Class сохраняется.</aside>

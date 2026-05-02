@@ -1,0 +1,47 @@
+---
+title: "Equality: == vs === vs Object.is"
+description: "В одной фразе: === — строгое сравнение без coercion; == — абстрактное равенство со сложным алгоритмом из спецификации; Object.is — как === ,"
+---
+
+<p>В одной фразе: <code>===</code> — строгое сравнение без coercion; <code>==</code> — абстрактное равенство со сложным алгоритмом из спецификации; <code>Object.is</code> — как <code>===</code>, но корректно обрабатывает <code>NaN</code> и <code>-0</code>. На собесе просят назвать corner cases и объяснить когда применять каждый.</p>
+
+```javascript
+// NaN — единственное значение, не равное самому себе (IEEE 754)
+console.log(NaN === NaN);          // false
+console.log(Object.is(NaN, NaN));  // true — правильная проверка
+
+// Глобальный isNaN() сначала приводит к числу — ловушка!
+isNaN('foo');            // true  ('foo' → NaN → true) — ложная тревога
+Number.isNaN('foo');     // false — нет coercion, только точная проверка
+Number.isNaN(NaN);       // true
+```
+
+```javascript
+// -0 vs +0: === не различает, Object.is — да
+console.log(-0 === +0);            // true
+console.log(Object.is(-0, +0));    // false
+
+// Почему это важно:
+const direction = -0;
+console.log(1 / direction);        // -Infinity — знак несёт смысл
+console.log(String(-0));           // '0' — toString скрывает знак
+console.log(JSON.stringify(-0));   // '0' — JSON тоже
+```
+
+```javascript
+// == Abstract Equality: ключевые правила
+console.log(null == undefined);    // true  (особый случай спецификации)
+console.log(null == 0);            // false (null == только null/undefined)
+console.log(null == false);        // false
+console.log('' == false);          // true  ('' → 0, false → 0)
+console.log('0' == false);         // true  ('0' → 0, false → 0)
+console.log(0 == false);           // true  (false → 0)
+
+// Практическое правило: == уместен для null-check
+const val = null;
+val == null;  // true — поймает и null, и undefined (но не 0/''/'false')
+```
+
+<p class="summary"><strong>Итог:</strong> Используй <code>===</code> по умолчанию. <code>Object.is</code> — когда нужна точность с NaN и -0. <code>==</code> уместен только как null/undefined-check: <code>val == null</code>.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>NaN !== NaN</code> — единственный случай когда <code>x !== x</code> возвращает true. Используется в полифилах: <code>function isNaN(x) &#123; return x !== x; &#125;</code>. А <code>typeof NaN === "number"</code> — ещё один classic gotcha.</aside>

@@ -1,0 +1,59 @@
+---
+title: "Assignability & Variance"
+description: "Зачем знать: ровно тут TS становится unsound по дизайну (массивы и методы — bivariant). Просят: «Почему Cat[] присваивается в Animal[] , и п"
+---
+
+<p>Зачем знать: ровно тут TS становится unsound по дизайну (массивы и методы — bivariant). Просят: «Почему <code>Cat[]</code> присваивается в <code>Animal[]</code>, и почему это опасно?» — классический вопрос про covariant arrays. Красный флаг — путать assignability с identity.</p>
+
+<p>Правила структурной совместимости для функций / массивов / readonly:</p>
+
+<pre class="ascii">  Параметры функции — CONTRAVARIANT  (входы расширяются)&#10;  Возврат функции   — COVARIANT      (выходы сужаются)&#10;  Массивы / методы — BIVARIANT       (TS unsound by design)&#10;  readonly tuple   — COVARIANT, mutable tuple — INVARIANT</pre>
+
+```typescript
+class Animal { name = ''; }
+class Cat extends Animal { meow() {} }
+
+// Covariant arrays — assignable, но unsound:
+const cats: Cat[] = [new Cat()];
+const animals: Animal[] = cats; // ок
+animals.push(new Animal());     // компилируется, ломает cats[i].meow() в runtime!
+
+// strictFunctionTypes делает параметры функций контравариантными
+type Handler&lt;T&gt; = (x: T) =&gt; void;
+let h1: Handler&lt;Animal&gt;;
+let h2: Handler&lt;Cat&gt; = (c) =&gt; c.meow();
+// h1 = h2; // ошибка под strictFunctionTypes — h1 могут вызвать с Animal
+
+```
+
+<p>Excess property check vs assignability:</p>
+
+```typescript
+interface Btn { label: string }
+
+function render(b: Btn) {}
+
+// Присваиваемость через переменную работает (структура совпадает)
+const opt = { label: 'Ok', size: 'lg' };
+render(opt); // ок
+
+// Литерал напрямую — excess property check ругается
+// render({ label: 'Ok', size: 'lg' });
+
+```
+
+<p>readonly-кортеж присваивается в covariant позицию шире, чем mutable; обратно — нельзя.</p>
+
+```typescript
+type RT = readonly [number, number];
+type MT = [number, number];
+
+const m: MT = [1, 2];
+const r: RT = m;     // ок: mutable -&gt; readonly
+// const m2: MT = r; // ошибка: нельзя «забыть» readonly
+
+```
+
+<p class="summary"><strong>Итог:</strong> Параметры — контравариантны (под strictFunctionTypes), методы и массивы — бивариантны (unsound), readonly расширяет совместимость.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Bivariant методов в TS остался для совместимости с DOM API. Метод и поле-функция ведут себя по-разному: <code>&#123; on(e: Event): void &#125;</code> биварианта, <code>&#123; on: (e: Event) =&gt; void &#125;</code> — контравариантна.</aside>

@@ -1,0 +1,53 @@
+---
+title: "Runtime validation: Zod / Valibot / io-ts"
+description: "TS типы стираются при компиляции, поэтому на границах системы нужна runtime-валидация. Zod — стандарт-де-факто. На интервью просят: «Как из"
+---
+
+<p>TS типы стираются при компиляции, поэтому на границах системы нужна runtime-валидация. Zod — стандарт-де-факто. На интервью просят: «Как из API-ответа получить статически типизированные данные?» — через <code>z.infer&lt;typeof Schema&gt;</code>. Красный флаг — валидировать вручную через <code>typeof</code> и не знать про инференс типа из схемы.</p>
+
+<p>Схема + вывод TS-типа + safeParse:</p>
+
+```typescript
+import { z } from 'zod';
+
+const User = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  age: z.number().int().nonnegative().optional(),
+  role: z.enum(['admin', 'editor', 'viewer']),
+});
+
+type User = z.infer&lt;typeof User&gt;;
+// { id: string; email: string; age?: number; role: 'admin'|'editor'|'viewer' }
+
+async function loadUser(id: string): Promise&lt;User&gt; {
+  const res = await fetch(`/api/users/${id}`).then(r =&gt; r.json());
+  return User.parse(res); // бросит ZodError при несоответствии
+}
+
+const r = User.safeParse({ id: 'x', email: 'a', role: 'admin' });
+if (!r.success) console.log(r.error.issues);
+
+```
+
+<p>Композиция, преобразования и discriminated union:</p>
+
+```typescript
+import { z } from 'zod';
+
+// Coerce + transform
+const Date2 = z.string().transform(s =&gt; new Date(s));
+type DateT = z.infer&lt;typeof Date2&gt;; // Date
+
+// Discriminated union в Zod
+const Event = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('click'), x: z.number(), y: z.number() }),
+  z.object({ type: z.literal('key'),   key: z.string() }),
+]);
+type Event = z.infer&lt;typeof Event&gt;;
+
+```
+
+<p class="summary"><strong>Итог:</strong> Zod-схема одновременно описывает runtime-валидацию и источник TS-типа через <code>z.infer</code>.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>parse</code> бросает исключение, <code>safeParse</code> возвращает discriminated result. В библиотечном коде почти всегда нужен <code>safeParse</code> — иначе исключения утекут наружу.</aside>

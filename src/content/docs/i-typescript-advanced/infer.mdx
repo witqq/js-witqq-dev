@@ -1,0 +1,56 @@
+---
+title: "infer"
+description: "infer X — единственный способ «достать» внутренний тип из generic-обёртки. Используется в ReturnType , Awaited , Parameters . На интервью пр"
+---
+
+<p><code>infer X</code> — единственный способ «достать» внутренний тип из generic-обёртки. Используется в <code>ReturnType</code>, <code>Awaited</code>, <code>Parameters</code>. На интервью просят написать <code>UnpackArray</code>, <code>UnpackPromise</code>, извлекать первый и последний элементы кортежа.</p>
+
+<p>Базовые инферы:</p>
+
+```typescript
+// Тип элемента массива
+type ArrayElem&lt;T&gt; = T extends (infer U)[] ? U : never;
+type N = ArrayElem&lt;number[]&gt;;             // number
+type S = ArrayElem&lt;readonly string[]&gt;;    // string
+
+// Возврат функции
+type Ret&lt;T&gt; = T extends (...a: any[]) =&gt; infer R ? R : never;
+type R1 = Ret&lt;() =&gt; Date&gt;;                // Date
+
+// Распаковка Promise
+type Unpromise&lt;T&gt; = T extends Promise&lt;infer V&gt; ? V : T;
+type P1 = Unpromise&lt;Promise&lt;number&gt;&gt;;     // number
+
+```
+
+<p>Несколько <code>infer</code>, голова и хвост кортежа:</p>
+
+```typescript
+type Head&lt;T extends readonly any[]&gt; = T extends [infer H, ...any[]] ? H : never;
+type Tail&lt;T extends readonly any[]&gt; = T extends [any, ...infer R] ? R : never;
+type Last&lt;T extends readonly any[]&gt; = T extends [...any[], infer L] ? L : never;
+
+type H1 = Head&lt;[1, 2, 3]&gt;;    // 1
+type T1 = Tail&lt;[1, 2, 3]&gt;;    // [2, 3]
+type L1 = Last&lt;[1, 2, 3]&gt;;    // 3
+
+// Распаковка Awaited (рекурсивно)
+type AwaitedX&lt;T&gt; = T extends Promise&lt;infer V&gt; ? AwaitedX&lt;V&gt; : T;
+type A1 = AwaitedX&lt;Promise&lt;Promise&lt;string&gt;&gt;&gt;; // string
+
+```
+
+<p>Constraint у <code>infer</code> (TS 4.7+) — фильтрует допустимые формы:</p>
+
+```typescript
+type FirstString&lt;T extends readonly any[]&gt; =
+  T extends readonly [infer H extends string, ...any[]] ? H : never;
+
+type W = FirstString&lt;['a', 1, 2]&gt;; // 'a'
+type Q = FirstString&lt;[1, 'a']&gt;;    // never
+
+```
+
+<p class="summary"><strong>Итог:</strong> <code>infer</code> работает только внутри ветки <code>extends</code> и достаёт любую позицию шаблона.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Несколько одноимённых <code>infer T</code> в одной ветке объединяются в union (для covariant позиций) или в intersection (для contravariant). Иногда это ровно то, что нужно — но обычно неожиданно.</aside>

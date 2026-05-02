@@ -1,0 +1,105 @@
+---
+title: "Promise pool (concurrency limit)"
+description: "Promise pool — ограничение числа одновременных async-задач: batch API-запросы, обработка файлов, скрейпинг. Интервьюер проверяет: не создава"
+---
+
+<p>Promise pool — ограничение числа одновременных async-задач: batch API-запросы, обработка файлов, скрейпинг. Интервьюер проверяет: не создавать все промисы сразу (промисы eager!), запускать следующий как только завершается предыдущий, сохранять порядок результатов.</p>
+
+<p>Worker-корутины: каждый воркер тянет следующую задачу из общей очереди через closure:</p>
+
+```javascript
+/**
+ * Выполняет mapper для каждого элемента inputs с лимитом одновременных задач.
+ * Аналог p-map / Promise.map(arr, fn, { concurrency }).
+ *
+ * @template T, R
+ * @param {T[]}                     inputs      — входные данные
+ * @param {(item: T) =&gt; Promise&lt;R&gt;} mapper      — async-функция
+ * @param {number}                  concurrency — макс. одновременных задач
+ * @returns {Promise&lt;R[]&gt;}          результаты в порядке inputs
+ */
+async function promisePool(inputs, mapper, concurrency) {
+  const results  = new Array(inputs.length);
+  let nextIndex  = 0; // shared index — следующий необработанный элемент
+
+  async function worker() {
+    while (true) {
+      const i = nextIndex++; // захватываем индекс (JS однопоточен — безопасно)
+      if (i &gt;= inputs.length) break; // очередь пуста
+      results[i] = await mapper(inputs[i]); // ждём и записываем по индексу
+    }
+  }
+
+  // Запускаем min(concurrency, n) воркеров одновременно
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, inputs.length) }, worker)
+  );
+
+  return results;
+}
+
+// usage: не более 3 параллельных запросов
+const urls  = ['/api/1', '/api/2', '/api/3', '/api/4', '/api/5'];
+const pages = await promisePool(
+  urls,
+  url =&gt; fetch(url).then(r =&gt; r.json()),
+  3,
+);
+// pages[i] соответствует urls[i] ✓
+// В любой момент выполняется &lt;= 3 запроса
+```
+
+<p>Версия p-limit: функция-декоратор для динамического добавления задач:</p>
+
+```javascript
+/**
+ * Создаёт функцию-ограничитель с лимитом concurrency.
+ * Аналог npm-пакета p-limit.
+ *
+ * @param {number} concurrency
+ * @returns {&lt;T&gt;(fn: () =&gt; Promise&lt;T&gt;) =&gt; Promise&lt;T&gt;}
+ */
+function pLimit(concurrency) {
+  let active = 0;
+  const queue = []; // { fn, resolve, reject }[]
+
+  function next() {
+    if (active &gt;= concurrency || queue.length === 0) return;
+    active++;
+    const { fn, resolve, reject } = queue.shift();
+    fn()
+      .then(resolve, reject)
+      .finally(() =&gt; { active--; next(); }); // запустить следующую из очереди
+  }
+
+  return function limit(fn) {
+    return new Promise((resolve, reject) =&gt; {
+      queue.push({ fn, resolve, reject });
+      next();
+    });
+  };
+}
+
+// usage
+const limit = pLimit(2); // максимум 2 одновременно
+
+const tasks = [1, 2, 3, 4, 5].map(i =&gt;
+  limit(() =&gt; new Promise(res =&gt; setTimeout(() =&gt; res(i * 10), 100)))
+);
+
+const results = await Promise.all(tasks);
+console.log(results); // [10, 20, 30, 40, 50]
+// Задачи 1 и 2 стартуют сразу; 3 — когда завершится 1; 4 — когда 2; и т.д.
+
+// Разница promisePool vs pLimit:
+// promisePool → обрабатывает готовый массив, простой API
+// pLimit      → декоратор, задачи добавляются динамически, более гибкий
+```
+
+<h4>Сложность</h4>
+
+<ul><li><b>Время:</b> O(n/c · t) где n = задачи, c = concurrency, t = среднее время задачи</li><li><b>Память:</b> O(n) для results + O(c) активных задач + O(n) очередь</li></ul>
+
+<p class="summary"><strong>Итог:</strong> promisePool: c воркеров тянут задачи через nextIndex++. pLimit: очередь с active-счётчиком и автозапуском следующей задачи через finally.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Ловушка: создание всех промисов сразу через <code>inputs.map(mapper)</code> — промисы "горячие" (eager): они начинают выполняться в момент создания, а не await. Concurrency не соблюдается. Правильно: передавать фабричную функцию <code>() =&gt; mapper(item)</code>.</aside>

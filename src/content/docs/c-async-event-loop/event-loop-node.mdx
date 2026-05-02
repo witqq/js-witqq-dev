@@ -1,0 +1,57 @@
+---
+title: "Node.js Event Loop Phases"
+description: "Node.js event loop (libuv) состоит из шести фаз, и поведение setImmediate , setTimeout(fn,0) и process.nextTick кардинально различается в за"
+---
+
+<p>Node.js event loop (libuv) состоит из шести фаз, и поведение <code>setImmediate</code>, <code>setTimeout(fn,0)</code> и <code>process.nextTick</code> кардинально различается в зависимости от текущей фазы — это один из самых частых вопросов Senior-собеса.</p>
+
+<pre class="ascii">&#10;Node.js Event Loop (libuv) — фазы&#10;┌──────────────────────────────────────────────────────┐&#10;│                                                      │&#10;│   ┌───────────┐                                      │&#10;│   │  timers   │  setTimeout / setInterval callbacks  │&#10;│   └─────┬─────┘  (чьё время delay истекло)           │&#10;│         │                                            │&#10;│   ┌─────▼──────────┐                                │&#10;│   │  pending I/O   │  отложенные I/O ошибки (TCP)   │&#10;│   └─────┬──────────┘                                │&#10;│         │                                            │&#10;│   ┌─────▼────────┐                                  │&#10;│   │ idle/prepare │  внутреннее (libuv)               │&#10;│   └─────┬────────┘                                  │&#10;│         │                                            │&#10;│   ┌─────▼────┐                                      │&#10;│   │   poll   │  I/O callbacks (fs, net, crypto…)    │&#10;│   │          │  блокирует если очередь пуста         │&#10;│   └─────┬────┘  и нет pending timers/immediates     │&#10;│         │                                            │&#10;│   ┌─────▼────┐                                      │&#10;│   │  check   │  setImmediate callbacks               │&#10;│   └─────┬────┘                                      │&#10;│         │                                            │&#10;│   ┌─────▼──────────────┐                            │&#10;│   │  close callbacks   │  socket.on('close', …)     │&#10;│   └────────────────────┘                            │&#10;│                                                      │&#10;│  ⚡ Между КАЖДОЙ фазой:                              │&#10;│     1) process.nextTick queue (все до пустоты)      │&#10;│     2) Promise microtask queue (все до пустоты)     │&#10;└──────────────────────────────────────────────────────┘&#10;</pre>
+
+```javascript
+// process.nextTick приоритетнее Promise microtasks
+Promise.resolve().then(() =&gt; console.log('promise'));
+process.nextTick(() =&gt; console.log('nextTick'));
+console.log('sync');
+// sync → nextTick → promise
+
+// setImmediate vs setTimeout в main module: порядок НЕ детерминирован
+setTimeout(() =&gt; console.log('setTimeout'));
+setImmediate(() =&gt; console.log('setImmediate'));
+// Может быть: setTimeout→setImmediate  ИЛИ  setImmediate→setTimeout
+// Зависит от времени запуска loop относительно delay=0
+```
+
+```javascript
+// Внутри I/O callback: setImmediate ВСЕГДА раньше setTimeout
+const fs = require('fs');
+fs.readFile(__filename, () =&gt; {
+  setTimeout(() =&gt; console.log('setTimeout'), 0);
+  setImmediate(() =&gt; console.log('setImmediate'));
+  // setImmediate → setTimeout  (всегда! poll→check фаза)
+});
+
+// process.nextTick рекурсия — I/O starve
+function dangerousRec() {
+  process.nextTick(dangerousRec); // никогда не выйдет из nextTick queue
+}
+// В Node.js есть защита --max-ticks-per-iteration
+```
+
+```javascript
+// Zalgo-safe API: не мешать sync и async колбэки
+function readCached(key, cb) {
+  const cached = cache.get(key);
+  if (cached) {
+    // НЕЛЬЗЯ: cb(null, cached) — sync вызов нарушает контракт
+    process.nextTick(() =&gt; cb(null, cached)); // всегда async
+    return;
+  }
+  db.read(key, cb); // async
+}
+// Смешанное sync/async поведение (Zalgo) ломает порядок событий
+// у вызывающего кода — классическая ошибка Node.js API дизайна
+```
+
+<p class="summary"><strong>Итог:</strong> Node.js event loop имеет шесть фаз libuv с чёткой очерёдностью; <code>process.nextTick</code> и Promise microtasks выполняются между фазами, при этом nextTick имеет более высокий приоритет.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>setTimeout(fn,0)</code> vs <code>setImmediate</code> в main module — порядок не детерминирован (зависит от системного таймера). Детерминирован только внутри I/O callback — там setImmediate гарантированно первый.</aside>

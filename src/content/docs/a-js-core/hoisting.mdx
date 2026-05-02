@@ -1,0 +1,50 @@
+---
+title: "Hoisting"
+description: "В одной фразе: hoisting — поведение фазы \"создания\" execution context, в которой объявления переменных и функций регистрируются до выполнени"
+---
+
+<p>В одной фразе: hoisting — поведение фазы "создания" execution context, в которой объявления переменных и функций регистрируются до выполнения кода. <code>var</code> инициализируется как <code>undefined</code>, function declaration поднимается полностью; <code>let</code>/<code>const</code>/<code>class</code> — в TDZ.</p>
+
+```javascript
+// var: поднимается объявление, не инициализация → undefined
+console.log(x); // undefined — не ReferenceError!
+var x = 5;
+console.log(x); // 5
+
+// Как это видит движок концептуально:
+// var x;               ← создание контекста: x = undefined
+// console.log(x);      ← undefined
+// x = 5;
+// console.log(x);      ← 5
+```
+
+```javascript
+// function declaration: поднимается ПОЛНОСТЬЮ — имя + тело
+greet('World');           // 'Hello, World' — вызов до объявления работает!
+function greet(name) {
+    console.log(`Hello, ${name}`);
+}
+
+// function expression: поднимается только переменная (var → undefined)
+sayHi('Bob');             // TypeError: sayHi is not a function
+var sayHi = function(name) { console.log(`Hi, ${name}`); };
+
+// let/const: TDZ — ReferenceError при доступе до инициализации
+```
+
+```javascript
+// Приоритет: function declaration перебивает var при одинаковом имени
+console.log(typeof foo); // 'function'  — declaration поднялась первой
+var foo = 1;
+function foo() {}        // hoisted выше var
+console.log(typeof foo); // 'number'    — присваивание var foo=1 выполнилось
+
+// class declaration: hoisted, но в TDZ
+// new Animal(); // ReferenceError: Cannot access 'Animal' before initialization
+class Animal { constructor(name) { this.name = name; } }
+new Animal('Cat'); // OK — после объявления
+```
+
+<p class="summary"><strong>Итог:</strong> Hoisting — не перемещение кода, а особенность фазы создания execution context. var → undefined, function declaration → полная функция, let/const/class → TDZ.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Function expression (<code>const fn = function()&#123;&#125;</code>) поднимает только binding, не тело. Поэтому function expression невозможно случайно вызвать до инициализации — это делает их безопаснее declaration.</aside>

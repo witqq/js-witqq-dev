@@ -1,0 +1,64 @@
+---
+title: "this — 4 правила + arrow"
+description: "В одной фразе: this — динамически определяемый контекст, зависящий от того как вызвана функция, а не где она определена (исключение — стрело"
+---
+
+<p>В одной фразе: <code>this</code> — динамически определяемый контекст, зависящий от того <em>как</em> вызвана функция, а не где она определена (исключение — стрелочные функции с лексическим this). На собесе проверяют все 4 правила, их приоритет и поведение при "потере" this.</p>
+
+<pre class="ascii">4 rules (priority high-&gt;low):&#10;1. new fn()       -&gt; this = new &#123;&#125;&#10;2. fn.call/apply/bind(x) -&gt; this = x&#10;3. obj.fn()       -&gt; this = obj&#10;4. fn()           -&gt; this = undefined (strict) / globalThis&#10;arrow fn: this = lexical (from definition scope)</pre>
+
+```javascript
+// Правило 3 (implicit) vs потеря this при извлечении метода
+const user = {
+    name: 'Alice',
+    greet() { return `Hello, ${this.name}`; }
+};
+
+user.greet();                    // 'Hello, Alice' — this = user (правило 3)
+
+const greetFn = user.greet;      // извлекаем — теряем контекст
+greetFn();                       // 'Hello, undefined' / TypeError (strict)
+// this больше не user — применяется правило 4 (default binding)
+```
+
+```javascript
+// Правило 1 (new) и стрелка в методе (lexical this)
+function Person(name) {
+    this.name = name;      // new: this = только что созданный объект
+}
+const p = new Person('Bob'); // p.name = 'Bob'
+
+// Стрелка захватывает this из места определения
+const timer = {
+    ticks: 0,
+    start() {
+        // Arrow: this = timer (из start()), не меняется при вызове через setInterval
+        setInterval(() =&gt; this.ticks++, 1000);
+    }
+};
+timer.start(); // работает корректно
+```
+
+```javascript
+// Потеря this в callback — типичная ловушка
+class EventHandler {
+    count = 0;
+
+    constructor() {
+        // ❌ this.handle — потеряет this при вызове браузером
+        // document.addEventListener('click', this.handle);
+
+        // ✅ 1: bind в конструкторе — создаёт новую функцию
+        this.handleBound = this.handle.bind(this);
+
+        // ✅ 2: arrow class field — this зафиксирован лексически
+        this.handleArrow = () =&gt; this.count++;
+    }
+
+    handle() { this.count++; } // this зависит от вызывателя
+}
+```
+
+<p class="summary"><strong>Итог:</strong> this определяется в runtime по месту вызова. Приоритет правил: new &gt; explicit (call/apply/bind) &gt; implicit (obj.fn) &gt; default.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Метод, извлечённый из объекта, теряет this: <code>const fn = obj.method; fn()</code> — this = undefined (strict). Решение: bind, хранение как arrow class field, или вызов через obj.method().</aside>

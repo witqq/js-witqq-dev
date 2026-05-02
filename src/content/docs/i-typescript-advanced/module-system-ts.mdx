@@ -1,0 +1,61 @@
+---
+title: "Module Resolution: node vs bundler, esModuleInterop"
+description: "Болезненная тема: «у меня всё работает, у тебя — нет» обычно про moduleResolution и расширения. Красный флаг — не знать, что nodenext требуе"
+---
+
+<p>Болезненная тема: «у меня всё работает, у тебя — нет» обычно про <code>moduleResolution</code> и расширения. Красный флаг — не знать, что <code>nodenext</code> требует расширений в импортах, и путать <code>esModuleInterop</code> с <code>allowSyntheticDefaultImports</code>.</p>
+
+<p>Какую стратегию выбрать:</p>
+
+```typescript
+// Сводка
+// 'node'     — классика TS до 4.7, ищет 'pkg' через node_modules без поддержки exports map
+// 'node16' / 'nodenext' — современная Node ESM/CJS:
+//                полная поддержка package.json#exports, conditional exports,
+//                ОБЯЗАТЕЛЬНЫ расширения './util.js' даже из .ts
+// 'bundler'  — TS 5.0+: поведение, как у Vite/esbuild/webpack:
+//                exports map поддержан, расширения НЕ обязательны
+
+```
+
+```json
+// tsconfig.json для современного веб-проекта (Vite/Next):
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,    // import fs from 'fs' для cjs-модулей
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true
+  }
+}
+
+// tsconfig.json для Node-библиотеки на ESM:
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2022",
+    "esModuleInterop": true
+  }
+}
+
+```
+
+<p>Что меняет <code>esModuleInterop</code>:</p>
+
+```typescript
+// без esModuleInterop:
+import * as fs from 'fs';
+fs.readFileSync('a');
+
+// с esModuleInterop:
+import fs from 'fs';
+fs.readFileSync('a'); // CJS-модуль импортируется как default
+
+```
+
+<p class="summary"><strong>Итог:</strong> Веб с бандлером — <code>moduleResolution: bundler</code>; чистая Node ESM-библиотека — <code>nodenext</code> с расширениями <code>.js</code> в импортах.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>nodenext</code> и Node ESM требуют, чтобы в TS-импорте было <code>'./util.js'</code>, а не <code>'./util'</code>. Расширение <code>.js</code>, даже если файл <code>util.ts</code> — это не баг.</aside>

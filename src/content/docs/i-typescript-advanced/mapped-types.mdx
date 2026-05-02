@@ -1,0 +1,56 @@
+---
+title: "Mapped Types"
+description: "Способ программно строить типы по форме другого типа. На интервью обязательно: написать Partial , Readonly , Mutable , DeepPartial , Nullabl"
+---
+
+<p>Способ программно строить типы по форме другого типа. На интервью обязательно: написать <code>Partial</code>, <code>Readonly</code>, <code>Mutable</code>, <code>DeepPartial</code>, <code>NullableProps</code>. Красный флаг — не знать про <code>+/-</code> модификаторы и <code>as</code>-клаузу для key remapping (TS 4.1).</p>
+
+<p>Базовые маппинги и модификаторы <code>readonly</code> / <code>?</code>:</p>
+
+```typescript
+type Mutable&lt;T&gt;  = { -readonly [K in keyof T]: T[K] };
+type Required2&lt;T&gt; = { [K in keyof T]-?: T[K] };
+type Optional&lt;T&gt; = { [K in keyof T]+?: T[K] };
+
+interface Conf { readonly host: string; port?: number }
+type ConfM = Mutable&lt;Conf&gt;;     // { host: string; port?: number }
+type ConfR = Required2&lt;Conf&gt;;   // { readonly host: string; port: number }
+
+```
+
+<p>Key remapping через <code>as</code> + filtering по <code>never</code>:</p>
+
+```typescript
+// Префиксуем ключи
+type Getters&lt;T&gt; = {
+  [K in keyof T as `get${Capitalize&lt;string &amp; K&gt;}`]: () =&gt; T[K]
+};
+type UG = Getters&lt;{ id: string; age: number }&gt;;
+// { getId: () =&gt; string; getAge: () =&gt; number }
+
+// Фильтр: оставить только функции
+type FunctionKeys&lt;T&gt; = {
+  [K in keyof T as T[K] extends (...a: any[]) =&gt; any ? K : never]: T[K]
+};
+type Only = FunctionKeys&lt;{ id: string; save(): void; load(): Promise&lt;void&gt; }&gt;;
+// { save(): void; load(): Promise&lt;void&gt; }
+
+```
+
+<p>Рекурсивный <code>DeepPartial</code> и сохранение массивов:</p>
+
+```typescript
+type DeepPartial&lt;T&gt; =
+  T extends (...a: any[]) =&gt; any ? T :
+  T extends readonly (infer U)[] ? readonly DeepPartial&lt;U&gt;[] :
+  T extends object ? { [K in keyof T]?: DeepPartial&lt;T[K]&gt; } : T;
+
+interface User { id: string; profile: { name: string; tags: string[] } }
+type DP = DeepPartial&lt;User&gt;;
+// { id?: string; profile?: { name?: string; tags?: readonly string[] } }
+
+```
+
+<p class="summary"><strong>Итог:</strong> Mapped types + <code>as</code>-remapping + модификаторы дают полноценную алгебру преобразований object-типов.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>+?</code> добавляет optional, <code>-?</code> снимает; без знака — сохраняет исходный модификатор. Многие пишут <code>?</code> и удивляются, почему required-поле тоже стало optional.</aside>

@@ -1,0 +1,94 @@
+---
+title: "localStorage / sessionStorage / cookies / IndexedDB"
+description: "Браузер предоставляет несколько механизмов хранения с разными областями видимости, лимитами и семантикой; выбор неправильного хранилища — на"
+---
+
+<p>Браузер предоставляет несколько механизмов хранения с разными областями видимости, лимитами и семантикой; выбор неправильного хранилища — например, JWT в <code>localStorage</code> вместо <code>httpOnly</code>-cookie — классический security-вопрос на senior-собеседованиях.</p>
+
+```javascript
+// localStorage / sessionStorage: синхронный key-value (~5 МБ), только строки
+localStorage.setItem('theme', 'dark');
+const theme = localStorage.getItem('theme');              // 'dark' или null
+localStorage.removeItem('theme');
+localStorage.clear();
+
+// sessionStorage: то же API, но живёт только в рамках одной вкладки/сессии
+// Дублирование вкладки копирует sessionStorage, но копии независимы
+sessionStorage.setItem('draft', JSON.stringify({ text: 'hello', ts: Date.now() }));
+const draft = JSON.parse(sessionStorage.getItem('draft') ?? 'null');
+
+// storage event: межвкладочная коммуникация (только localStorage, не sessionStorage)
+window.addEventListener('storage', e =&gt; {
+  // e.key | e.oldValue | e.newValue | e.storageArea | e.url
+  if (e.key === 'logout') location.reload();
+});
+
+// Оба API синхронны → блокируют main thread при больших данных.
+// Для &gt; 1 МБ структурированных данных: IndexedDB.
+
+```
+
+```javascript
+// Cookies: атрибуты безопасности имеют значение
+// Установка через JS (document.cookie — одна пара за раз)
+document.cookie = 'pref=dark; Max-Age=2592000; Path=/; SameSite=Lax';
+// httpOnly и Secure нельзя выставить из JS — только сервер!
+
+// Правильная установка session-cookie на сервере (Node.js / Express):
+// res.cookie('sid', sessionId, {
+//   httpOnly: true,          // недоступен из JS → защита от XSS-кражи
+//   secure:   true,          // только HTTPS
+//   sameSite: 'strict',      // защита от CSRF
+//   maxAge:   3_600_000,     // 1 час в мс
+//   path:     '/',
+// });
+
+// Чтение всех доступных cookies (httpOnly — не видны)
+const cookies = Object.fromEntries(
+  document.cookie.split('; ').filter(Boolean).map(c =&gt; {
+    const idx = c.indexOf('=');
+    return [c.slice(0, idx), decodeURIComponent(c.slice(idx + 1))];
+  })
+);
+
+// SameSite=Strict: cookie не отправляется при любом cross-site запросе
+// SameSite=Lax   : только top-level GET-навигация (Chrome 80+ default)
+// SameSite=None  : всегда (требует Secure=true)
+
+```
+
+```javascript
+// IndexedDB: асинхронная объектная БД, гигабайты, structured clone
+const request = indexedDB.open('appDB', 1);
+
+request.onupgradeneeded = e =&gt; {
+  const db    = e.target.result;
+  const store = db.createObjectStore('notes', { keyPath: 'id', autoIncrement: true });
+  store.createIndex('by_date', 'createdAt', { unique: false });
+};
+
+request.onsuccess = e =&gt; {
+  const db  = e.target.result;
+  const tx  = db.transaction('notes', 'readwrite');
+  const st  = tx.objectStore('notes');
+  st.add({ text: 'hello', createdAt: Date.now() });
+  tx.oncomplete = () =&gt; console.log('saved');
+  tx.onerror    = () =&gt; console.error(tx.error);
+};
+
+// Современная обёртка — библиотека idb (Jake Archibald, ~1 КБ gzip):
+// import { openDB } from 'idb';
+// const db = await openDB('appDB', 1, {
+//   upgrade(db) { db.createObjectStore('notes', { keyPath: 'id', autoIncrement: true }); }
+// });
+// const id  = await db.add('notes', { text: 'hi', createdAt: Date.now() });
+// const all = await db.getAll('notes');
+
+// Cache API (Service Worker): хранение Response-объектов (ресурсы, HTML, JSON)
+// Не путать с HTTP-кэшем; управляется вручную через caches.open('v1')
+
+```
+
+<p class="summary"><strong>Итог:</strong> Правило выбора: чувствительные токены → httpOnly-cookie; UI-настройки → localStorage; per-tab draft → sessionStorage; большие структурированные данные → IndexedDB; офлайн-ресурсы → Cache API.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> localStorage синхронен и блокирует main thread при больших объёмах. JWT в localStorage доступен любому XSS-скрипту в том же origin — это не теоретическая угроза; httpOnly cookie делает токен недоступным из JavaScript вообще. IndexedDB-транзакции автоматически закрываются после первого await без активной работы — не делайте await внутри транзакции без связанного запроса к store.</aside>

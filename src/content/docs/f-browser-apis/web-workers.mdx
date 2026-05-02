@@ -1,0 +1,90 @@
+---
+title: "Web Workers / Shared Workers / Service Workers"
+description: "Web Workers позволяют выполнять JS в фоновом потоке без блокировки main thread; различие между Dedicated, Shared и Service Workers — классич"
+---
+
+<p>Web Workers позволяют выполнять JS в фоновом потоке без блокировки main thread; различие между Dedicated, Shared и Service Workers — классический вопрос senior-уровня, так как каждый тип решает разные задачи и имеет принципиально разный жизненный цикл.</p>
+
+```javascript
+// Dedicated Web Worker: изолированный поток для тяжёлых вычислений
+// --- worker.js ---
+self.addEventListener('message', ({ data }) =&gt; {
+  // Нет доступа к DOM, window, document — только WorkerGlobalScope
+  const result = data.items.reduce((acc, x) =&gt; acc + x ** 2, 0); // тяжёлые расчёты
+  self.postMessage({ result, id: data.id });
+});
+
+// --- main.js ---
+const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+
+worker.postMessage({ id: 1, items: largeArray });
+worker.addEventListener('message', ({ data }) =&gt; console.log('result:', data.result));
+worker.addEventListener('error', e =&gt; console.error('Worker error:', e.message));
+worker.terminate();                                       // явное завершение (не GC)
+
+// Transferable objects: zero-copy передача ArrayBuffer (не structuredClone)
+const buf = new Float64Array(1_000_000).buffer;          // 8 МБ
+worker.postMessage({ buf }, [buf]);                       // buf передан → в main = detached (0 байт)
+
+```
+
+```javascript
+// Shared Worker: один инстанс разделяется между всеми вкладками одного origin
+// --- shared-worker.js ---
+const clients = new Set();
+self.onconnect = ({ ports: [port] }) =&gt; {
+  clients.add(port);
+  port.start();
+  port.onmessage = ({ data }) =&gt; {
+    // broadcast всем подключённым вкладкам
+    for (const p of clients) p.postMessage({ from: 'sw', payload: data });
+  };
+};
+
+// --- main.js (каждая вкладка) ---
+const sw = new SharedWorker('./shared-worker.js');
+sw.port.start();
+sw.port.addEventListener('message', ({ data }) =&gt; console.log(data));
+sw.port.postMessage({ action: 'sync', ts: Date.now() });
+// Shared Worker живёт, пока хотя бы одна вкладка удерживает соединение
+
+```
+
+```javascript
+// Service Worker: network proxy + PWA offline + background sync
+// --- sw.js ---
+const CACHE_NAME = 'app-v2';
+const PRECACHE   = ['/', '/index.html', '/app.js', '/style.css'];
+
+self.addEventListener('install', e =&gt;
+  e.waitUntil(caches.open(CACHE_NAME).then(c =&gt; c.addAll(PRECACHE)))
+);
+self.addEventListener('activate', e =&gt;
+  e.waitUntil(
+    caches.keys()
+      .then(keys =&gt; Promise.all(keys.filter(k =&gt; k !== CACHE_NAME).map(k =&gt; caches.delete(k))))
+      .then(() =&gt; self.clients.claim())                   // взять управление без перезагрузки
+  )
+);
+self.addEventListener('fetch', e =&gt; {
+  // Stale-while-revalidate: сразу отдаём кэш, фоново обновляем
+  e.respondWith(
+    caches.open(CACHE_NAME).then(async cache =&gt; {
+      const cached = await cache.match(e.request);
+      const fresh  = fetch(e.request).then(r =&gt; { cache.put(e.request, r.clone()); return r; });
+      return cached ?? fresh;
+    })
+  );
+});
+
+// Регистрация в main.js
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    .then(reg =&gt; reg.update());                           // проверить обновление сразу
+}
+
+```
+
+<p class="summary"><strong>Итог:</strong> Dedicated Worker — изолированный поток для CPU-задач; Shared Worker — разделяемый между вкладками канал; Service Worker — network proxy с жизненным циклом install/activate.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Service Worker перехватывает только запросы из своего <code>scope</code> и работает только по HTTPS (кроме localhost). <code>postMessage</code> использует structured clone — функции, DOM-узлы и замыкания не клонируются; для больших буферов используйте Transferable. SW не запускается немедленно после регистрации: новый SW ждёт, пока все вкладки закроют старый — <code>self.skipWaiting()</code> ускоряет активацию.</aside>

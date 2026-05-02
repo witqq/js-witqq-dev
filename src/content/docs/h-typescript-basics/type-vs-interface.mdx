@@ -1,0 +1,49 @@
+---
+title: "type vs interface"
+description: "Топ-5 вопрос на интервью. Многие отвечают «interface для объектов, type для всего остального» — это поверхностно. Реальная разница: declarat"
+---
+
+<p>Топ-5 вопрос на интервью. Многие отвечают «interface для объектов, type для всего остального» — это поверхностно. Реальная разница: declaration merging, computed keys, расширение примитивов/юнионов, скорость компилятора и качество сообщений об ошибках. Красный флаг — не знать про declaration merging.</p>
+
+<p>Сравнение по ключевым осям:</p>
+
+<table class="cmp"><thead><tr><th>Свойство</th><th>type</th><th>interface</th></tr></thead><tbody><tr><td>Declaration merging</td><td>❌ Дублирование = ошибка</td><td>✅ Объявления сливаются</td></tr><tr><td>Computed/mapped keys</td><td>✅ <code>&#123; [K in Keys]: T &#125;</code></td><td>❌ Только литералы</td></tr><tr><td>Примитивы / union / tuple</td><td>✅ <code>type Id = string | number</code></td><td>❌ Только object shapes</td></tr><tr><td>Синтаксис расширения</td><td><code>type B = A &amp; &#123; x: T &#125;</code></td><td><code>interface B extends A &#123; x: T &#125;</code></td></tr><tr><td>Производительность / ошибки</td><td>Может «расклеиваться» в длинные intersection</td><td>Кэшируется, ошибки читабельнее</td></tr><tr><td>Implements у классов</td><td>✅ если это shape</td><td>✅</td></tr></tbody></table>
+
+<p>Declaration merging — главная фича <code>interface</code>: критично для расширения lib.d.ts и сторонних API.</p>
+
+```typescript
+// Declaration merging работает у interface
+interface Window {
+  myAnalytics: { track(e: string): void };
+}
+window.myAnalytics.track('login'); // ок
+
+// type — нельзя дублировать
+type User = { id: string };
+// type User = { name: string }; // Error: Duplicate identifier 'User'.
+
+```
+
+<p>Computed / mapped keys и юниони — только через <code>type</code>:</p>
+
+```typescript
+type Keys = 'create' | 'read' | 'update' | 'delete';
+
+// mapped type — ТОЛЬКО через type
+type Permissions = { [K in Keys]: boolean };
+
+// union / tuple / primitive alias
+type Id = string | number;
+type Pair&lt;A, B&gt; = readonly [A, B];
+
+// extends-style: для type — пересечение
+type Animal = { name: string };
+type Dog = Animal &amp; { breed: string };
+
+```
+
+<p><strong>Практическое правило:</strong> для публичных API библиотек используй <code>interface</code> (из-за merging и понятных ошибок). Для маппингов, юнионов и tuple — <code>type</code>.</p>
+
+<p class="summary"><strong>Итог:</strong> <code>interface</code> — для расширяемых object shapes; <code>type</code> — для всего, что не object: union, tuple, primitive alias, mapped types.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Расширение примитива через <code>interface Foo extends string</code> — ошибка. А <code>type Foo = string &amp; &#123; __brand: 'Foo' &#125;</code> — рабочий branded type.</aside>

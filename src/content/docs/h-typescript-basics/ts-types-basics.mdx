@@ -1,0 +1,59 @@
+---
+title: "Base Types: primitives, literals, arrays, tuples"
+description: "Спрашивают на каждом интервью на TS-позицию: чем литеральный тип отличается от примитива, почему const x = 'a' даёт literal-тип, а let x = '"
+---
+
+<p>Спрашивают на каждом интервью на TS-позицию: чем литеральный тип отличается от примитива, почему <code>const x = 'a'</code> даёт literal-тип, а <code>let x = 'a'</code> — широкий <code>string</code>. Красные флаги: путать <code>any</code> и <code>unknown</code>, не знать про <code>readonly</code> кортежи и tuple labels.</p>
+
+<p>Примитивы (<code>string</code>, <code>number</code>, <code>boolean</code>, <code>bigint</code>, <code>symbol</code>, <code>null</code>, <code>undefined</code>) и литеральные типы — фундамент. Literal type — это подтип, состоящий из одного значения.</p>
+
+```typescript
+// Widening: let даёт widened type, const — literal
+let a = 'hi';        // string  (widened)
+const b = 'hi';      // 'hi'    (literal)
+
+// Чтобы зафиксировать литерал у let — annotation или as const
+let mode: 'on' | 'off' = 'on';
+const config = { env: 'prod' } as const; // { readonly env: 'prod' }
+
+```
+
+<p>Массивы и кортежи. Кортеж — фиксированная длина и порядок типов; у тапла есть labels и опциональные элементы.</p>
+
+```typescript
+// Массив (любая длина одинакового типа)
+const xs: number[] = [1, 2, 3];
+const ys: Array&lt;number&gt; = [1, 2];
+
+// Кортеж: фиксированная длина и порядок
+const point: [x: number, y: number] = [10, 20];
+
+// Опциональные и rest-элементы кортежа
+type Args = [name: string, age?: number, ...tags: string[]];
+const a1: Args = ['Ada'];
+const a2: Args = ['Ada', 36, 'admin', 'core'];
+
+// readonly кортеж — нельзя push/pop
+const rgb: readonly [number, number, number] = [255, 0, 0];
+
+```
+
+<p><code>any</code> отключает проверки и заражает соседние выражения; <code>unknown</code> — безопасный аналог: компилятор требует narrowing перед использованием.</p>
+
+```typescript
+function parse(json: string): unknown {
+  return JSON.parse(json);
+}
+
+const data = parse('{"n":1}');
+// data.n; // ошибка: Object is of type 'unknown'.
+if (typeof data === 'object' &amp;&amp; data !== null &amp;&amp; 'n' in data) {
+  // здесь data сужен до { n: unknown }
+  console.log((data as { n: number }).n);
+}
+
+```
+
+<p class="summary"><strong>Итог:</strong> Используй <code>const</code>/<code>as const</code> для литералов, кортежи — для фиксированных позиционных данных, <code>unknown</code> вместо <code>any</code> для границ системы.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>const arr = [1, 'x']</code> — это <code>(string | number)[]</code>, а не кортеж. Кортеж получается только через annotation или <code>as const</code>.</aside>

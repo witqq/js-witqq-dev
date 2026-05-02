@@ -1,0 +1,46 @@
+---
+title: "Nullish Coalescing ??"
+description: "В одной фразе: ?? возвращает правый операнд только если левый — строго null или undefined , игнорируя остальные falsy-значения. Критически в"
+---
+
+<p>В одной фразе: <code>??</code> возвращает правый операнд только если левый — строго <code>null</code> или <code>undefined</code>, игнорируя остальные falsy-значения. Критически важен там где <code>0</code>, <code>""</code>, <code>false</code> — валидные значения конфигурации, и <code>||</code> их "съедает".</p>
+
+```javascript
+// Проблема: || заменяет все falsy — включая валидные значения
+const cfg = { timeout: 0, retries: 0, name: '' };
+
+const timeout = cfg.timeout || 5000;  // 5000 — ОШИБКА! 0 — валидный timeout
+const name    = cfg.name    || 'anon'; // 'anon' — ОШИБКА! '' — намеренно пусто
+
+// ?? проверяет строго null/undefined:
+const timeout2 = cfg.timeout ?? 5000;  // 0   — правильно
+const name2    = cfg.name    ?? 'anon'; // ''  — правильно
+```
+
+```javascript
+// ??= — nullish assignment (ES2021): присваивает только если null/undefined
+let user = { profile: null, settings: { theme: 'dark' } };
+
+user.profile ??= { avatar: 'default.png' }; // присвоит (null)
+user.profile ??= { avatar: 'other.png'   }; // не перезапишет (уже объект)
+
+user.settings.theme ??= 'light'; // не перезапишет — 'dark' не nullish
+console.log(user.settings.theme); // 'dark'
+```
+
+```javascript
+// Комбинирование ?? с ?. — паттерн безопасного доступа
+function getDisplayName(user) {
+    return user?.name ?? 'Anonymous';
+    // user?. — если user null/undefined → undefined
+    // ?? 'Anonymous' — если undefined → дефолт
+}
+
+getDisplayName(null);          // 'Anonymous'
+getDisplayName({ name: '' });  // '' — пустая строка не nullish!
+getDisplayName({ name: 'Bob' }); // 'Bob'
+```
+
+<p class="summary"><strong>Итог:</strong> <code>??</code> — точечный null-guard: срабатывает только на null/undefined. Идеален для параметров с дефолтами где 0 и "" осмысленны.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Нельзя смешивать <code>??</code> и <code>||</code>/<code>&amp;&amp;</code> без скобок: <code>a || b ?? c</code> — SyntaxError. Нужно явно: <code>(a || b) ?? c</code>.</aside>

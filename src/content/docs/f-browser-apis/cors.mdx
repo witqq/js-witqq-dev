@@ -1,0 +1,61 @@
+---
+title: "CORS (Cross-Origin Resource Sharing)"
+description: "CORS — механизм браузера, позволяющий серверу разрешать cross-origin запросы через HTTP-заголовки; это не защита сервера от запросов, а конт"
+---
+
+<p>CORS — механизм браузера, позволяющий серверу разрешать cross-origin запросы через HTTP-заголовки; это <em>не</em> защита сервера от запросов, а контроль того, какие ответы браузер передаёт скрипту — понимание этого отличает junior от senior и тема обязательно поднимается при разборе fetch-ошибок.</p>
+
+<pre class="ascii">CORS Preflight Flow&#10;&#10;  Browser  origin: https://app.example.com&#10;      |&#10;      |  1. OPTIONS /api/data          &lt;- Preflight (перед «опасным» запросом)&#10;      |     Origin: https://app.example.com&#10;      |     Access-Control-Request-Method:  POST&#10;      |     Access-Control-Request-Headers: Content-Type, X-Custom-Header&#10;      |&#10;      v&#10;  Server   api.example.com&#10;      |  2. 204 No Content&#10;      |     Access-Control-Allow-Origin:  https://app.example.com&#10;      |     Access-Control-Allow-Methods: GET, POST, DELETE&#10;      |     Access-Control-Allow-Headers: Content-Type, X-Custom-Header&#10;      |     Access-Control-Max-Age:       86400   (кэш preflight, сек)&#10;      |&#10;      v&#10;  Browser — preflight OK -&gt; отправляет настоящий запрос&#10;      |&#10;      |  3. POST /api/data&#10;      |     Origin: https://app.example.com&#10;      |     Content-Type: application/json&#10;      |&#10;      v&#10;  Server&#10;      |  4. 200 OK + Access-Control-Allow-Origin: https://app.example.com&#10;      v&#10;  Browser — заголовок совпадает -&gt; передаёт ответ скрипту&#10;&#10;  Simple requests (GET/POST + safe headers + form CT) — preflight НЕ нужен!&#10;  Триггеры preflight: PUT/PATCH/DELETE, кастомные заголовки, JSON Content-Type</pre>
+
+```javascript
+// Server-side CORS middleware (Node.js / Express)
+app.use((req, res, next) =&gt; {
+  const ALLOWED = new Set([
+    'https://app.example.com',
+    'https://staging.example.com',
+  ]);
+  const origin = req.headers.origin;
+
+  if (ALLOWED.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin); // конкретный origin, не '*'
+    res.setHeader('Vary', 'Origin');                      // кэш должен учитывать Origin
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Request-Id');
+  res.setHeader('Access-Control-Max-Age', '86400');       // preflight кэш на 24 ч
+
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// Exposed headers: по умолчанию JS видит только «safe» заголовки ответа
+res.setHeader('Access-Control-Expose-Headers', 'X-RateLimit-Remaining, X-Request-Id');
+// Теперь в браузере: response.headers.get('X-RateLimit-Remaining') !== null
+
+```
+
+```javascript
+// Client: credentials и ограничения wildcard
+fetch('https://api.example.com/data', {
+  credentials: 'include',                                 // отправляет cookies cross-origin
+});
+
+// Сервер ОБЯЗАН ответить конкретным origin (не '*') + credentials:
+// Access-Control-Allow-Origin:      https://app.example.com   (НЕ *)
+// Access-Control-Allow-Credentials: true
+
+// Проверка: CORS не защищает сервер!
+// curl -H 'Origin: https://evil.com' https://api.example.com/data
+// → сервер всё равно обработает запрос; CORS блокирует только доступ к ответу в браузере.
+// Для защиты данных нужна авторизация на сервере.
+
+// CORS и preflight-кэш
+// Access-Control-Max-Age: 86400 → браузер не будет делать preflight 24 ч
+// Максимум в Chrome: 7200 с (2 ч), Firefox: 86400 с — зависит от браузера
+// 0 → отключить кэш (принудительный preflight на каждый запрос)
+
+```
+
+<p class="summary"><strong>Итог:</strong> CORS проверяется браузером, управляется заголовками сервера; preflight нужен для non-simple запросов; credentials требуют явного разрешения с обеих сторон.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>Access-Control-Allow-Origin: *</code> несовместим с <code>Access-Control-Allow-Credentials: true</code> — браузер заблокирует ответ. CORS не защищает от CSRF: простой cross-origin POST (HTML-форма) проходит без preflight; закрывать CSRF нужно отдельно (SameSite cookie, CSRF-токен). Preflight кэшируется per-URL+method+headers — даже один новый заголовок инвалидирует кэш.</aside>

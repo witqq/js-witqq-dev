@@ -1,0 +1,105 @@
+---
+title: "Currying"
+description: "Curry реализуют на всех уровнях: джун — простая обёртка, сеньор — вариативный curry с поддержкой f(a)(b,c) и f(a,b)(c) . Интервьюер проверяе"
+---
+
+<p>Curry реализуют на всех уровнях: джун — простая обёртка, сеньор — вариативный curry с поддержкой <code>f(a)(b,c)</code> и <code>f(a,b)(c)</code>. Интервьюер проверяет знание <code>Function.length</code>, замыканий и рекурсии. Правильный ответ — накопление аргументов через <code>fn.length</code> с конкатенацией.</p>
+
+<p>Вариативный curry через <code>fn.length</code> — поддерживает любое разбиение аргументов:</p>
+
+```javascript
+/**
+ * Каррирование произвольной функции.
+ * Поддерживает f(a)(b,c), f(a,b)(c), f(a,b,c), f(a)(b)(c).
+ * @template T
+ * @param {Function} fn
+ * @returns {Function}
+ */
+function curry(fn) {
+  return function curried(...args) {
+    if (args.length &gt;= fn.length) {
+      return fn.apply(this, args);
+    }
+    return function (...moreArgs) {
+      return curried.apply(this, args.concat(moreArgs));
+    };
+  };
+}
+
+// usage
+const add = curry((a, b, c) =&gt; a + b + c);
+
+console.log(add(1)(2)(3));   // 6 — f(a)(b)(c)
+console.log(add(1, 2)(3));   // 6 — f(a,b)(c)
+console.log(add(1)(2, 3));   // 6 — f(a)(b,c)
+console.log(add(1, 2, 3));   // 6 — f(a,b,c)
+
+// Частичное применение
+const add5 = add(5);         // ждёт ещё 2 аргумента
+console.log(add5(3)(10));    // 18
+
+// Point-free стиль
+const double = curry((factor, x) =&gt; factor * x)(2);
+const result = [1, 2, 3].map(double); // [2, 4, 6]
+
+// Реальный пример: настраиваемый fetch
+const request = curry((method, url, data) =&gt;
+  fetch(url, { method, body: JSON.stringify(data) })
+);
+const post = request('POST');
+const getUser = post('/api/users');
+getUser({ name: 'Alice' }); // POST /api/users
+```
+
+<p>Расширения: <code>curryN</code> для rest-функций и placeholder-версия:</p>
+
+```javascript
+// fn.length не учитывает: rest-параметры, параметры со значениями по умолчанию
+// function f(a, b = 1, ...rest) {} → f.length === 1 (только до первого default!)
+// Для таких функций — curryN с явной арностью:
+
+function curryN(fn, arity) {
+  return function curried(...args) {
+    if (args.length &gt;= arity) return fn.apply(this, args);
+    return (...more) =&gt; curried(...args, ...more);
+  };
+}
+
+const sum = curryN((...xs) =&gt; xs.reduce((a, b) =&gt; a + b, 0), 3);
+console.log(sum(1)(2)(3)); // 6
+
+// ─── Placeholder-версия (продвинутый уровень) ─────────────────────────────
+const _ = Symbol('placeholder');
+
+function curryP(fn) {
+  const arity = fn.length;
+  return function curried(...args) {
+    const filled = args.filter(a =&gt; a !== _).length;
+    if (filled &gt;= arity &amp;&amp; !args.includes(_)) {
+      return fn(...args.slice(0, arity));
+    }
+    return function (...newArgs) {
+      // Заменяем placeholder-ы на новые аргументы слева направо
+      const merged = args.map(a =&gt;
+        a === _ &amp;&amp; newArgs.length ? newArgs.shift() : a
+      );
+      return curried(...merged, ...newArgs);
+    };
+  };
+}
+
+// usage с placeholder
+const divide = curryP((a, b) =&gt; a / b);
+const half   = divide(_, 2);      // _ — первый аргумент ожидается позже
+console.log(half(10));             // 5
+const tenDivBy = divide(10, _);
+console.log(tenDivBy(2));         // 5
+```
+
+<h4>Сложность</h4>
+
+<ul><li><b>Время:</b> O(n) конкатенация при каждом частичном вызове, где n = накопленные args</li><li><b>Память:</b> O(n) — все накопленные аргументы живут в замыкании до финального вызова</li></ul>
+
+<p class="summary"><strong>Итог:</strong> Curry накапливает аргументы через замыкание до fn.length, затем вызывает оригинал. curryN — для rest/default-параметров. Placeholder-версия — для пропуска позиций.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>fn.length</code> не учитывает параметры со значениями по умолчанию и rest: <code>function f(a, b = 1, ...rest) &#123;&#125;</code> имеет <code>length === 1</code>. Если не упомянуть это на собеседовании, интервьюер обязательно спросит.</aside>

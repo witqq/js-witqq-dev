@@ -1,0 +1,492 @@
+[
+  {
+    "label": "A. JS Core",
+    "items": [
+      {
+        "label": "Primitives vs Objects",
+        "slug": "a-js-core/primitives-vs-objects"
+      },
+      {
+        "label": "Type Coercion (преобразование типов)",
+        "slug": "a-js-core/coercion"
+      },
+      {
+        "label": "Equality: == vs === vs Object.is",
+        "slug": "a-js-core/equality"
+      },
+      {
+        "label": "Nullish Coalescing ??",
+        "slug": "a-js-core/nullish-coalescing"
+      },
+      {
+        "label": "Optional Chaining ?.",
+        "slug": "a-js-core/optional-chaining"
+      },
+      {
+        "label": "Destructuring",
+        "slug": "a-js-core/destructuring"
+      },
+      {
+        "label": "Spread / Rest",
+        "slug": "a-js-core/spread-rest"
+      },
+      {
+        "label": "Hoisting",
+        "slug": "a-js-core/hoisting"
+      },
+      {
+        "label": "Temporal Dead Zone (TDZ)",
+        "slug": "a-js-core/tdz"
+      },
+      {
+        "label": "var vs let vs const",
+        "slug": "a-js-core/var-let-const"
+      },
+      {
+        "label": "Closures (замыкания)",
+        "slug": "a-js-core/closures"
+      },
+      {
+        "label": "IIFE (Immediately Invoked Function Expression)",
+        "slug": "a-js-core/iife"
+      },
+      {
+        "label": "this — 4 правила + arrow",
+        "slug": "a-js-core/this-rules"
+      },
+      {
+        "label": "bind / call / apply",
+        "slug": "a-js-core/bind-call-apply"
+      },
+      {
+        "label": "Arrow Functions",
+        "slug": "a-js-core/arrow-functions"
+      }
+    ]
+  },
+  {
+    "label": "B. Prototypes & OOP",
+    "items": [
+      {
+        "label": "Prototype Chain",
+        "slug": "b-prototypes-oop/prototype-chain"
+      },
+      {
+        "label": "new Operator — 4 шага",
+        "slug": "b-prototypes-oop/new-operator"
+      },
+      {
+        "label": "Class Syntax (сахар над прототипами)",
+        "slug": "b-prototypes-oop/class-syntax"
+      },
+      {
+        "label": "Static & Private #fields",
+        "slug": "b-prototypes-oop/static-private"
+      },
+      {
+        "label": "Inheritance — extends & super",
+        "slug": "b-prototypes-oop/inheritance"
+      },
+      {
+        "label": "Mixins (композиция)",
+        "slug": "b-prototypes-oop/mixins"
+      },
+      {
+        "label": "Symbols",
+        "slug": "b-prototypes-oop/symbols"
+      },
+      {
+        "label": "Iterators Protocol",
+        "slug": "b-prototypes-oop/iterators"
+      },
+      {
+        "label": "Generators",
+        "slug": "b-prototypes-oop/generators"
+      },
+      {
+        "label": "Async Iterators / for-await-of",
+        "slug": "b-prototypes-oop/async-iterators"
+      },
+      {
+        "label": "Proxy & Reflect",
+        "slug": "b-prototypes-oop/proxy-reflect"
+      },
+      {
+        "label": "Error Handling",
+        "slug": "b-prototypes-oop/error-handling"
+      },
+      {
+        "label": "Regex Essentials",
+        "slug": "b-prototypes-oop/regex-essentials"
+      }
+    ]
+  },
+  {
+    "label": "C. Async & Event Loop",
+    "items": [
+      {
+        "label": "Promise Anatomy",
+        "slug": "c-async-event-loop/promise-anatomy"
+      },
+      {
+        "label": "Microtasks vs Macrotasks",
+        "slug": "c-async-event-loop/microtasks-macrotasks"
+      },
+      {
+        "label": "Node.js Event Loop Phases",
+        "slug": "c-async-event-loop/event-loop-node"
+      },
+      {
+        "label": "Browser Event Loop & Rendering",
+        "slug": "c-async-event-loop/event-loop-browser"
+      },
+      {
+        "label": "Promise.all / allSettled / race / any",
+        "slug": "c-async-event-loop/promise-combinators"
+      },
+      {
+        "label": "async / await",
+        "slug": "c-async-event-loop/async-await"
+      },
+      {
+        "label": "Top-level await",
+        "slug": "c-async-event-loop/top-level-await"
+      },
+      {
+        "label": "Ошибки в async/await",
+        "slug": "c-async-event-loop/error-in-async"
+      },
+      {
+        "label": "AbortController / AbortSignal",
+        "slug": "c-async-event-loop/abort-controller"
+      },
+      {
+        "label": "Concurrency patterns",
+        "slug": "c-async-event-loop/concurrency-patterns"
+      }
+    ]
+  },
+  {
+    "label": "D. Memory / GC / V8",
+    "items": [
+      {
+        "label": "V8 Overview",
+        "slug": "d-memory-gc-v8/v8-overview"
+      },
+      {
+        "label": "Hidden Classes",
+        "slug": "d-memory-gc-v8/hidden-classes"
+      },
+      {
+        "label": "Inline Caches (IC)",
+        "slug": "d-memory-gc-v8/inline-caches"
+      },
+      {
+        "label": "Garbage Collection",
+        "slug": "d-memory-gc-v8/gc-basics"
+      },
+      {
+        "label": "WeakMap / WeakSet / WeakRef / FinalizationRegistry",
+        "slug": "d-memory-gc-v8/weakmap-weakref"
+      },
+      {
+        "label": "Memory Profiling",
+        "slug": "d-memory-gc-v8/memory-profiling"
+      },
+      {
+        "label": "Strict Mode",
+        "slug": "d-memory-gc-v8/strict-mode"
+      },
+      {
+        "label": "CommonJS vs ESM",
+        "slug": "d-memory-gc-v8/modules-cjs-esm"
+      },
+      {
+        "label": "Dynamic import()",
+        "slug": "d-memory-gc-v8/dynamic-import"
+      },
+      {
+        "label": "Module Resolution",
+        "slug": "d-memory-gc-v8/module-resolution"
+      }
+    ]
+  },
+  {
+    "label": "E. Modules & Tooling",
+    "items": [
+      {
+        "label": "TC39 Stage 0–4",
+        "slug": "e-modules-tooling/tc39-process"
+      },
+      {
+        "label": "package.json exports: advanced",
+        "slug": "e-modules-tooling/package-json-exports"
+      },
+      {
+        "label": "structuredClone & Transferables",
+        "slug": "e-modules-tooling/structured-clone"
+      }
+    ]
+  },
+  {
+    "label": "F. Browser APIs",
+    "items": [
+      {
+        "label": "DOM: traversal, create, manipulate",
+        "slug": "f-browser-apis/dom-basics"
+      },
+      {
+        "label": "Event model: capture/target/bubble",
+        "slug": "f-browser-apis/event-model"
+      },
+      {
+        "label": "localStorage / sessionStorage / cookies / IndexedDB",
+        "slug": "f-browser-apis/storage-apis"
+      },
+      {
+        "label": "Fetch API",
+        "slug": "f-browser-apis/fetch-api"
+      },
+      {
+        "label": "XMLHttpRequest (legacy)",
+        "slug": "f-browser-apis/xhr-legacy"
+      },
+      {
+        "label": "Web Workers / Shared Workers / Service Workers",
+        "slug": "f-browser-apis/web-workers"
+      },
+      {
+        "label": "Другие полезные Web APIs",
+        "slug": "f-browser-apis/web-apis-grab-bag"
+      },
+      {
+        "label": "CORS (Cross-Origin Resource Sharing)",
+        "slug": "f-browser-apis/cors"
+      },
+      {
+        "label": "WebSocket / SSE / WebTransport",
+        "slug": "f-browser-apis/websocket"
+      }
+    ]
+  },
+  {
+    "label": "G. Performance & Security",
+    "items": [
+      {
+        "label": "Debounce vs Throttle",
+        "slug": "g-performance-security/debounce-throttle"
+      },
+      {
+        "label": "Performance Metrics: Core Web Vitals",
+        "slug": "g-performance-security/perf-metrics"
+      },
+      {
+        "label": "Rendering Optimization",
+        "slug": "g-performance-security/rendering-optimization"
+      },
+      {
+        "label": "Bundling / Code-splitting / Tree-shaking",
+        "slug": "g-performance-security/bundling"
+      },
+      {
+        "label": "XSS (Cross-Site Scripting)",
+        "slug": "g-performance-security/xss"
+      },
+      {
+        "label": "CSRF (Cross-Site Request Forgery)",
+        "slug": "g-performance-security/csrf"
+      },
+      {
+        "label": "CSP (Content Security Policy)",
+        "slug": "g-performance-security/csp"
+      },
+      {
+        "label": "Same-Origin Policy & postMessage",
+        "slug": "g-performance-security/same-origin-policy"
+      },
+      {
+        "label": "JWT / Session / OAuth 2.0 / OIDC",
+        "slug": "g-performance-security/auth-tokens"
+      },
+      {
+        "label": "Supply Chain Security",
+        "slug": "g-performance-security/supply-chain"
+      }
+    ]
+  },
+  {
+    "label": "H. TypeScript Basics",
+    "items": [
+      {
+        "label": "Base Types: primitives, literals, arrays, tuples",
+        "slug": "h-typescript-basics/ts-types-basics"
+      },
+      {
+        "label": "type vs interface",
+        "slug": "h-typescript-basics/type-vs-interface"
+      },
+      {
+        "label": "Structural vs Nominal Typing",
+        "slug": "h-typescript-basics/structural-typing"
+      },
+      {
+        "label": "Union & Intersection",
+        "slug": "h-typescript-basics/unions-intersections"
+      },
+      {
+        "label": "Narrowing & Type Guards",
+        "slug": "h-typescript-basics/narrowing"
+      },
+      {
+        "label": "Discriminated Unions (tagged union)",
+        "slug": "h-typescript-basics/discriminated-unions"
+      },
+      {
+        "label": "Generics Basics",
+        "slug": "h-typescript-basics/generics-basics"
+      },
+      {
+        "label": "Enums vs Union of literals",
+        "slug": "h-typescript-basics/enums-vs-union"
+      },
+      {
+        "label": "Type Assertions: as / angle / satisfies / !",
+        "slug": "h-typescript-basics/type-assertion"
+      },
+      {
+        "label": "tsconfig.json — важные опции",
+        "slug": "h-typescript-basics/tsconfig"
+      },
+      {
+        "label": "Assignability & Variance",
+        "slug": "h-typescript-basics/structural-assignability"
+      },
+      {
+        "label": "Function Types: overloads, this, rest",
+        "slug": "h-typescript-basics/function-types"
+      }
+    ]
+  },
+  {
+    "label": "I. TypeScript Advanced",
+    "items": [
+      {
+        "label": "Conditional Types",
+        "slug": "i-typescript-advanced/conditional-types"
+      },
+      {
+        "label": "infer",
+        "slug": "i-typescript-advanced/infer"
+      },
+      {
+        "label": "Mapped Types",
+        "slug": "i-typescript-advanced/mapped-types"
+      },
+      {
+        "label": "Template Literal Types",
+        "slug": "i-typescript-advanced/template-literal-types"
+      },
+      {
+        "label": "Built-in Utility Types",
+        "slug": "i-typescript-advanced/utility-types"
+      },
+      {
+        "label": "keyof / typeof",
+        "slug": "i-typescript-advanced/keyof-typeof"
+      },
+      {
+        "label": "Variance Modifiers: in, out",
+        "slug": "i-typescript-advanced/variance-modifiers"
+      },
+      {
+        "label": "Declaration Merging & Module Augmentation",
+        "slug": "i-typescript-advanced/declaration-merging"
+      },
+      {
+        "label": "Module Resolution: node vs bundler, esModuleInterop",
+        "slug": "i-typescript-advanced/module-system-ts"
+      },
+      {
+        "label": "import type / export type",
+        "slug": "i-typescript-advanced/type-only-imports"
+      },
+      {
+        "label": "Decorators (Stage 3 / TS 5.0)",
+        "slug": "i-typescript-advanced/decorators-2022"
+      },
+      {
+        "label": "Branded / Opaque types (advanced pattern)",
+        "slug": "i-typescript-advanced/branded-types-guide"
+      },
+      {
+        "label": "Runtime validation: Zod / Valibot / io-ts",
+        "slug": "i-typescript-advanced/zod-runtime"
+      },
+      {
+        "label": "Type Inference Pitfalls",
+        "slug": "i-typescript-advanced/ts-inference-pitfalls"
+      }
+    ]
+  },
+  {
+    "label": "J. Interview Patterns & Tricky",
+    "items": [
+      {
+        "label": "Debounce",
+        "slug": "j-interview-patterns/debounce"
+      },
+      {
+        "label": "Throttle",
+        "slug": "j-interview-patterns/throttle"
+      },
+      {
+        "label": "Currying",
+        "slug": "j-interview-patterns/curry"
+      },
+      {
+        "label": "Memoize (с WeakMap для объектов)",
+        "slug": "j-interview-patterns/memoize"
+      },
+      {
+        "label": "Deep Clone",
+        "slug": "j-interview-patterns/deep-clone"
+      },
+      {
+        "label": "Function.prototype.bind polyfill",
+        "slug": "j-interview-patterns/bind-polyfill"
+      },
+      {
+        "label": "EventEmitter",
+        "slug": "j-interview-patterns/event-emitter"
+      },
+      {
+        "label": "LRU Cache (O(1))",
+        "slug": "j-interview-patterns/lru-cache"
+      },
+      {
+        "label": "Promise.all / allSettled polyfill",
+        "slug": "j-interview-patterns/promise-all-polyfill"
+      },
+      {
+        "label": "Promise pool (concurrency limit)",
+        "slug": "j-interview-patterns/promise-pool"
+      },
+      {
+        "label": "Array.flat рекурсивный",
+        "slug": "j-interview-patterns/flatten-deep"
+      },
+      {
+        "label": "Mini Observable",
+        "slug": "j-interview-patterns/observable-mini"
+      },
+      {
+        "label": "System Design: frontend-вопросы",
+        "slug": "j-interview-patterns/system-design-hints"
+      },
+      {
+        "label": "Советы на live-coding",
+        "slug": "j-interview-patterns/whiteboard-tips"
+      }
+    ]
+  }
+]

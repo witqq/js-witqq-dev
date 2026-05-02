@@ -1,0 +1,45 @@
+---
+title: "Conditional Types"
+description: "Сердце advanced TS. На интервью обязательно: «Почему Exclude<'a'|'b','a'> = 'b' , а не never ?» — потому что conditional дистрибутируется по"
+---
+
+<p>Сердце advanced TS. На интервью обязательно: «Почему <code>Exclude&lt;'a'|'b','a'&gt;</code> = <code>'b'</code>, а не <code>never</code>?» — потому что conditional дистрибутируется по голому type parameter в union. Красный флаг — не знать про обёртку <code>[T] extends [U]</code>, отключающую distribution.</p>
+
+<p>Базовый conditional:</p>
+
+```typescript
+type IsString&lt;T&gt; = T extends string ? true : false;
+
+type A = IsString&lt;'hi'&gt;;   // true
+type B = IsString&lt;42&gt;;     // false
+type C = IsString&lt;string&gt;; // true
+
+```
+
+<p>Дистрибутивность: при «голом» type parameter conditional раскладывается по union.</p>
+
+<pre class="ascii">  Exclude&lt;T, U&gt; = T extends U ? never : T&#10;&#10;  T = 'a' | 'b' | 'c',  U = 'a'&#10;         │ distribute over union&#10;         ▼&#10;  ('a' extends 'a' ? never : 'a')   = never&#10;| ('b' extends 'a' ? never : 'b')   = 'b'&#10;| ('c' extends 'a' ? never : 'c')   = 'c'&#10;         │ collapse&#10;         ▼&#10;  never | 'b' | 'c'  =  'b' | 'c'</pre>
+
+```typescript
+// Стандартные библиотечные:
+type X = Exclude&lt;'a' | 'b' | 'c', 'a'&gt;; // 'b' | 'c'
+type Y = Extract&lt;'a' | 1 | 'b', string&gt;; // 'a' | 'b'
+
+// Отключаем distribution, оборачивая в tuple:
+type IsExactlyUnion&lt;T&gt; = [T] extends ['a' | 'b'] ? true : false;
+type T1 = IsExactlyUnion&lt;'a'&gt;;       // false (не покрывает 'b')
+type T2 = IsExactlyUnion&lt;'a' | 'b'&gt;; // true
+
+```
+
+<p>Distribution позволяет писать compose-типы вроде <code>NonNullable</code>:</p>
+
+```typescript
+type NonNullableX&lt;T&gt; = T extends null | undefined ? never : T;
+type Z = NonNullableX&lt;string | number | null | undefined&gt;; // string | number
+
+```
+
+<p class="summary"><strong>Итог:</strong> Conditional + distribution даёт map/filter по union «бесплатно». Чтобы выключить распределение — оберни в кортеж.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>boolean</code> внутри — это <code>true | false</code> (union), и conditional на него тоже распределится. Часто оборачивают как <code>[T] extends [boolean]</code>, чтобы сохранить целостность.</aside>

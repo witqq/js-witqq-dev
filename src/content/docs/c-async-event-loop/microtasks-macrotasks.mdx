@@ -1,0 +1,59 @@
+---
+title: "Microtasks vs Macrotasks"
+description: "Microtask queue ( Promise.then , queueMicrotask , MutationObserver ) дренируется полностью после каждого task и перед рендером; незнание это"
+---
+
+<p>Microtask queue (<code>Promise.then</code>, <code>queueMicrotask</code>, <code>MutationObserver</code>) дренируется <em>полностью</em> после каждого task и перед рендером; незнание этого порядка — источник самых каверзных вопросов на Senior-собесах.</p>
+
+<pre class="ascii">&#10;Event Loop — одна итерация&#10;┌─────────────────────────────────────────────────────┐&#10;│  1. Взять ОДИН Task из Macrotask Queue              │&#10;│     (setTimeout / setInterval / I/O / UI event)     │&#10;│                                                     │&#10;│  2. Выполнить Task (Call Stack опустошается)        │&#10;│                                                     │&#10;│  3. Дренировать Microtask Queue ДО ПУСТОТЫ          │&#10;│     ┌────────────────────────────────────┐          │&#10;│     │ Promise .then / .catch / .finally  │          │&#10;│     │ queueMicrotask(fn)                 │          │&#10;│     │ MutationObserver callbacks         │          │&#10;│     │ (новые microtasks → в эту же очередь)│         │&#10;│     └────────────────────────────────────┘          │&#10;│                                                     │&#10;│  4. Render (браузер, если нужна перерисовка)        │&#10;│     rAF callbacks → style → layout → paint          │&#10;│                                                     │&#10;│  5. Перейти к шагу 1                               │&#10;└─────────────────────────────────────────────────────┘&#10;&#10;Macrotask queue    Microtask queue&#10;[T1][T2][T3] …     [µ1][µ2][µ3] …&#10; ↑                   ↑&#10; один за раз         все до конца, включая добавленные в процессе&#10;</pre>
+
+```javascript
+// Классический вопрос на собесе — предсказать порядок
+console.log('1');
+
+setTimeout(() =&gt; console.log('2'), 0);          // macrotask
+
+Promise.resolve().then(() =&gt; console.log('3')); // microtask
+queueMicrotask(() =&gt; console.log('4'));         // microtask
+
+Promise.resolve()
+  .then(() =&gt; {
+    console.log('5');
+    return Promise.resolve(); // +1 microtask-тик (resolve с promise)
+  })
+  .then(() =&gt; console.log('6'));
+
+console.log('7');
+
+// Порядок: 1 → 7 → 3 → 4 → 5 → 6 → 2
+// Объяснение: sync (1,7) → все microtasks (3,4,5,6) → macrotask (2)
+```
+
+```javascript
+// Опасность: бесконечные microtasks = hang (I/O starved)
+function infiniteMicro() {
+  Promise.resolve().then(infiniteMicro); // никогда не выйдет из microtask queue
+}
+// infiniteMicro(); // ← заморозит браузер/Node.js!
+
+// Безопасная альтернатива — macrotask даёт слот рендеру и I/O
+function infiniteMacro() {
+  setTimeout(infiniteMacro, 0); // yield каждую итерацию
+}
+
+// queueMicrotask для батчинга синхронных изменений
+let pending = false;
+function scheduleFlush() {
+  if (!pending) {
+    pending = true;
+    queueMicrotask(() =&gt; {
+      flush();   // один flush на все изменения в текущем task
+      pending = false;
+    });
+  }
+}
+```
+
+<p class="summary"><strong>Итог:</strong> Microtask queue — высокоприоритетная очередь, которая полностью опустошается после каждого macrotask; это гарантирует выполнение Promise-колбэков до следующего <code>setTimeout</code> и до рендера.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: в Node.js <code>process.nextTick</code> — отдельная очередь с <em>более высоким</em> приоритетом, чем Promise microtasks (обрабатывается до них). Рекурсивный <code>process.nextTick</code> может заморозить I/O, не давая Promise-колбэкам выполниться.</aside>

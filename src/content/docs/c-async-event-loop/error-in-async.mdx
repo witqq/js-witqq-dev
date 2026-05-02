@@ -1,0 +1,76 @@
+---
+title: "Ошибки в async/await"
+description: "Обработка ошибок в async-коде имеет несколько нетривиальных нюансов: unhandled rejection, поглощённые ошибки в catch/finally , потеря async"
+---
+
+<p>Обработка ошибок в async-коде имеет несколько нетривиальных нюансов: unhandled rejection, поглощённые ошибки в <code>catch/finally</code>, потеря async stack trace — всё это реальные production-баги, которые проверяют на Senior-собесах.</p>
+
+```javascript
+// 1. Unhandled rejection — разные поведения в Node.js и браузере
+const p = Promise.reject(new Error('oops'));
+// Без .catch(): Node.js → UnhandledPromiseRejection (crash с --unhandled-rejections=throw)
+//              Браузер  → window.onunhandledrejection event
+
+process.on('unhandledRejection', (reason, promise) =&gt; {
+  console.error('Unhandled:', reason);
+  process.exit(1); // рекомендуется — undefined state опасен
+});
+
+// Частая ошибка: fire-and-forget без .catch()
+async function fireAndForget() {
+  await doSomething(); // если бросит — unhandled rejection!
+}
+fireAndForget();                    // BAD: нет наблюдения
+fireAndForget().catch(console.error); // GOOD
+```
+
+```javascript
+// 2. Область действия try/catch: накрывает ВЕСЬ блок
+async function safe() {
+  try {
+    const data = await riskyIO();
+    return transformData(data); // ошибка здесь ТОЖЕ попадёт в catch!
+    //     ↑ это может маскировать логические ошибки в transform
+  } catch (e) {
+    if (e instanceof NetworkError) return null; // обработали
+    throw e; // re-throw всё остальное
+  }
+}
+
+// Паттерн "go-style": разделить IO и логику
+async function goStyle() {
+  const [err, data] = await riskyIO()
+    .then(d =&gt; [null, d])
+    .catch(e =&gt; [e, null]);
+  if (err) { handleNetworkError(err); return; }
+  return transformData(data); // ошибки отсюда не поглощаются
+}
+```
+
+```javascript
+// 3. return vs await в try/finally — критическая разница
+async function withFinallyBad() {
+  try {
+    return fetchData(); // Promise без await!
+    // finally выполнится ДО resolve промиса
+  } finally {
+    cleanup(); // выполнится когда promise ещё pending
+  }
+}
+
+async function withFinallyGood() {
+  try {
+    return await fetchData(); // await → ждём resolve, потом finally
+  } finally {
+    await cleanup(); // тоже можно awaited
+    // ОСТОРОЖНО: return в finally поглотит исходную ошибку!
+  }
+}
+
+// 4. Async stack traces: Node.js 12+ / V8 7.3+ включают по умолчанию
+// В production: source maps + Error.captureStackTrace для сохранения стека
+```
+
+<p class="summary"><strong>Итог:</strong> Правильная обработка ошибок в async-коде требует явного наблюдения за каждым промисом, понимания области действия <code>try/catch</code> (накрывает весь блок включая sync-код) и настройки глобального <code>unhandledRejection</code> хандлера.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> Подвох: <code>return fetchData()</code> без <code>await</code> в <code>try/finally</code> — <code>finally</code> выполнится немедленно, пока промис ещё pending. Если <code>finally</code> содержит <code>return</code> — исходный результат/ошибка молча проглатывается.</aside>

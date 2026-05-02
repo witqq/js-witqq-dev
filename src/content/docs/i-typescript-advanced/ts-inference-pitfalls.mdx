@@ -1,0 +1,48 @@
+---
+title: "Type Inference Pitfalls"
+description: "Topic для разговора с senior'ом: где TS «угадывает» неудачно. На интервью спросят про widening литералов, контекстуальную типизацию callback"
+---
+
+<p>Topic для разговора с senior'ом: где TS «угадывает» неудачно. На интервью спросят про widening литералов, контекстуальную типизацию callback'ов, проблему <code>const arr: string[] = ['a','b']</code> теряет литералы. Красный флаг — лепить везде <code>as const</code>, когда хватает <code>satisfies</code>.</p>
+
+<p>Widening литералов и решение через <code>as const</code> / <code>satisfies</code>:</p>
+
+```typescript
+const o1 = { dir: 'asc' };           // { dir: string }  — широко
+const o2 = { dir: 'asc' } as const;  // { readonly dir: 'asc' }
+const o3 = { dir: 'asc' } satisfies { dir: 'asc' | 'desc' };
+// o3.dir — 'asc', при этом проверено, что значение валидно для union
+
+```
+
+<p>Contextual typing в массивах и колбэках:</p>
+
+```typescript
+// Без явного типа массива literal'ы расширяются до string
+const tags1 = ['a', 'b'];        // string[]
+const tags2 = ['a', 'b'] as const; // readonly ['a', 'b']
+
+// Внутри map TS типизирует параметр по контексту
+[1, 2, 3].map((n /* number */) =&gt; n * 2);
+
+// А вот вытащенный callback теряет контекст
+const double = (n) =&gt; n * 2;     // n: any (без noImplicitAny — ошибка)
+
+```
+
+<p>Generic-инференс: TS не «домысливает» из возврата, и <code>NoInfer</code> (TS 5.4+) помогает закрепить ожидание:</p>
+
+```typescript
+function pickDefault&lt;T&gt;(items: T[], fallback: NoInfer&lt;T&gt;): T {
+  return items[0] ?? fallback;
+}
+
+pickDefault([1, 2, 3], 0);             // T = number
+// pickDefault&lt;number&gt;(['a','b'], 0);   // ошибка: 'a' не number
+// без NoInfer: TS вывёл бы T = number | string из обоих аргументов
+
+```
+
+<p class="summary"><strong>Итог:</strong> Инференс расширяет литералы, теряет контекст вне обёртывающего вызова и «усредняет» T по всем источникам — <code>satisfies</code>, <code>as const</code> и <code>NoInfer</code> правят это явно.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>const xs = [] as string[]</code> и <code>const xs: string[] = []</code> — разные: первое запирает литеральный <code>never[]</code> через <code>as</code>, второе типизирует пустой массив. На пустых коллекциях это особенно опасно.</aside>

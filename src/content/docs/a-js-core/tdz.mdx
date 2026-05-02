@@ -1,0 +1,52 @@
+---
+title: "Temporal Dead Zone (TDZ)"
+description: "В одной фразе: TDZ — временная \"мёртвая зона\" для let , const и class , существующая с момента входа в блок до строки инициализации, где люб"
+---
+
+<p>В одной фразе: TDZ — временная "мёртвая зона" для <code>let</code>, <code>const</code> и <code>class</code>, существующая с момента входа в блок до строки инициализации, где любое обращение к переменной бросает <code>ReferenceError</code>. На собесе важно объяснить: <code>let</code> тоже hoisted — просто не инициализирован.</p>
+
+```javascript
+{
+    // TDZ для x начинается при входе в блок ↑
+    console.log(x); // ReferenceError: Cannot access 'x' before initialization
+    let x = 10;     // ← TDZ заканчивается здесь
+    console.log(x); // 10
+}
+
+// var для сравнения: нет TDZ, только undefined
+{
+    console.log(y); // undefined (не ошибка)
+    var y = 10;
+}
+```
+
+```javascript
+// typeof НЕ безопасен для переменных в TDZ (в отличие от необъявленных)
+typeof undeclaredVar; // 'undefined' — безопасно для необъявленных переменных
+// typeof x;          // ReferenceError — если x объявлен через let/const в этом блоке!
+let x = 1;
+
+// TDZ в параметрах функции: инициализируются слева направо
+function init(x = y, y = 2) {}
+// init() → ReferenceError: y is in TDZ когда вычисляется дефолт для x
+```
+
+```javascript
+// Классическая ловушка: self-reference при инициализации
+// const arr = [arr?.length ?? 0]; // ReferenceError: arr в TDZ!
+
+// Правильно — объявить сначала, потом использовать:
+const arr = [];
+arr.push(arr.length); // теперь arr инициализирован
+
+// TDZ в class fields (ES2022)
+class Foo {
+    x = this.y + 1; // TDZ? Нет — поля инициализируются в порядке объявления
+    y = 10;         // x = undefined + 1 = NaN (y ещё не инициализирован в момент x!)
+}
+new Foo(); // { x: NaN, y: 10 } — порядок важен!
+```
+
+<p class="summary"><strong>Итог:</strong> TDZ делает let/const предсказуемее var, запрещая использование до объявления. Переменная "поднята" (зарегистрирована), но не инициализирована.</p>
+
+<aside class="gotcha"><strong>Подвох:</strong> <code>typeof x</code> не спасает от TDZ: если <code>x</code> объявлен через <code>let</code>/<code>const</code> в текущем блоке — даже <code>typeof</code> бросит ReferenceError.</aside>
