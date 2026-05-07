@@ -1,25 +1,72 @@
 ---
 title: JS/TS Interview Tutorial
 description: Подготовка к собеседованию на сеньора/тимлида по JavaScript и TypeScript — 110 тем с примерами, ASCII-диаграммами и подводными камнями.
-template: splash
-hero:
-  title: JS/TS Interview Tutorial
-  tagline: 110 тем — от прототипного наследования до системного дизайна. Подготовка к собесу на senior/tech-lead.
 ---
 
-# Содержание
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-10 разделов, 110 статей. Используй sidebar слева или поиск.
+110 тем — от прототипного наследования до системного дизайна. Подходит для подготовки к собесу на **senior / tech-lead**.
 
-- **A. Прототипы и наследование**
-- **B. Event Loop, async, очереди**
-- **C. Замыкания, this, область видимости**
-- **D. Память, GC, утечки**
-- **E. Браузер: DOM, события, рендер, performance**
-- **F. Сеть: HTTP, fetch, security, CORS, cookies**
-- **G. TypeScript: основы и типовая система**
-- **H. TypeScript: продвинутые типы и паттерны**
-- **I. Тестирование, инструменты, build**
-- **J. Архитектура, паттерны, system design**
+Используй sidebar слева, поиск (Ctrl+K) или начни с любого раздела ниже.
 
-> Совет: проходи в порядке A→J, на каждой теме сначала отвечай сам, потом сверяйся.
+## Разделы
+
+<CardGrid>
+  <LinkCard
+    title="A. JS Core"
+    description="Примитивы, coercion, equality, hoisting, TDZ, this, замыкания, arrow functions."
+    href="/a-js-core/primitives-vs-objects/"
+  />
+  <LinkCard
+    title="B. Prototypes & OOP"
+    description="Prototype chain, new, классы, наследование, mixins, private fields."
+    href="/b-prototypes-oop/prototype-chain/"
+  />
+  <LinkCard
+    title="C. Async & Event Loop"
+    description="Promise, microtasks/macrotasks, async/await, AbortController, генераторы."
+    href="/c-async-event-loop/promise-anatomy/"
+  />
+  <LinkCard
+    title="D. Memory / GC / V8"
+    description="V8, hidden classes, mark-and-sweep, утечки памяти, WeakRef, FinalizationRegistry."
+    href="/d-memory-gc-v8/v8-overview/"
+  />
+  <LinkCard
+    title="E. Modules & Tooling"
+    description="ESM vs CJS, package.json exports, tree-shaking, TC39, бандлеры."
+    href="/e-modules-tooling/tc39-process/"
+  />
+  <LinkCard
+    title="F. Browser APIs"
+    description="DOM, события, рендер, layout/paint, Web Workers, Service Worker, IndexedDB."
+    href="/f-browser-apis/dom-basics/"
+  />
+  <LinkCard
+    title="G. Performance & Security"
+    description="Debounce/throttle, CORS, CSP, XSS, CSRF, токены, cookies, security headers."
+    href="/g-performance-security/debounce-throttle/"
+  />
+  <LinkCard
+    title="H. TypeScript Basics"
+    description="Типы vs интерфейсы, generics, narrowing, utility types, strict mode."
+    href="/h-typescript-basics/ts-types-basics/"
+  />
+  <LinkCard
+    title="I. TypeScript Advanced"
+    description="Conditional/mapped types, branded types, template literals, infer, variance."
+    href="/i-typescript-advanced/conditional-types/"
+  />
+  <LinkCard
+    title="J. Interview Patterns"
+    description="Debounce/throttle полифилы, curry, deep clone, EventEmitter, system design."
+    href="/j-interview-patterns/debounce/"
+  />
+</CardGrid>
+
+## Как пользоваться
+
+- Проходи в порядке **A → J** или прыгай в нужный раздел
+- На каждой теме сначала **отвечай сам**, потом сверяйся
+- Обращай внимание на блоки `.gotcha` — это типичные подводные камни на собесе
+- Используй встроенный поиск (Ctrl+K / Cmd+K) для быстрого перехода
