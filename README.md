@@ -16,11 +16,3 @@ npm run dev      # http://localhost:4321
 npm run build    # ./dist
 npm run preview
 ```
-
-## Деплой
-
-Контейнер за Traefik на witqq:
-
-```bash
-infra-tools auto -s witqq --config .deploy-config.json
-```
