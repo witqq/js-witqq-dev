@@ -28,10 +28,15 @@ pnpm-debug.log*
 secrets/
 credentials.json
 
-# Deploy
+# Deploy (local-only, не коммитим)
 deploy-logs/
 *.tar
 *.tar.gz
+Dockerfile
+.dockerignore
+docker-compose*.yml
+nginx.conf
+.deploy-config.json
 
 # IDE
 .idea/
